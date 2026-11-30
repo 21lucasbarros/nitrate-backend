@@ -8,9 +8,11 @@ import java.util.Objects;
 
 /**
  * Conquista do perfil, ganha assistindo filmes (ao contrário dos selos, que o admin concede).
- * Hoje só existe a filmografia completa de uma pessoa; guardamos uma cópia do nome e da foto
- * (como nos favoritos) para a aba de conquistas não depender do TMDB. A conquista fica mesmo que
- * a pessoa lance filmes novos depois: `films` é quantos eram quando foi conquistada.
+ * Hoje existem a filmografia completa de uma pessoa e a "Maior fã" (para superfãs escolhidos a
+ * dedo, que ganham um card especial). O assunto pode ser uma pessoa do TMDB ou um usuário do
+ * Nitrate; guardamos uma cópia do nome e da foto (como nos favoritos) para a aba de conquistas
+ * não depender do TMDB. A conquista fica mesmo que a pessoa lance filmes novos depois: `films` é
+ * quantos eram quando foi conquistada.
  */
 @Entity
 @Table(name = "tb_user_achievement",
@@ -19,6 +21,10 @@ public class UserAchievement implements Serializable {
     private static final long serialVersionUID = 1L;
 
     public static final String FILMOGRAFIA_COMPLETA = "FILMOGRAFIA_COMPLETA";
+    // conquista especial de quem completou a filmografia de um superfã (ex.: Robert Pattinson)
+    public static final String MAIOR_FAN = "MAIOR_FAN";
+    // maior fã de uma conta do Nitrate; o id guardado em personTmdbId é o do usuário
+    public static final String MAIOR_FAN_USUARIO = "MAIOR_FAN_USUARIO";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -39,6 +45,10 @@ public class UserAchievement implements Serializable {
     private String personName;
 
     private String personProfilePath;
+
+    // quando o assunto é uma conta do Nitrate: o @ e a foto de quem é o ídolo
+    private String subjectUsername;
+    private String subjectAvatar;
 
     @Column(nullable = false)
     private int films;
@@ -61,12 +71,21 @@ public class UserAchievement implements Serializable {
         this.films = films;
     }
 
+    /** conquista de maior fã de outra conta do Nitrate (nome e foto copiados na hora) */
+    public UserAchievement(User user, String type, User alvo) {
+        this(user, type, alvo.getId(), alvo.getName(), null, 0);
+        this.subjectUsername = alvo.getUsername();
+        this.subjectAvatar = alvo.getAvatarPath();
+    }
+
     public Long getId() { return id; }
     public User getUser() { return user; }
     public String getType() { return type; }
     public Long getPersonTmdbId() { return personTmdbId; }
     public String getPersonName() { return personName; }
     public String getPersonProfilePath() { return personProfilePath; }
+    public String getSubjectUsername() { return subjectUsername; }
+    public String getSubjectAvatar() { return subjectAvatar; }
     public int getFilms() { return films; }
     public boolean isHidden() { return hidden; }
     public void setHidden(boolean hidden) { this.hidden = hidden; }

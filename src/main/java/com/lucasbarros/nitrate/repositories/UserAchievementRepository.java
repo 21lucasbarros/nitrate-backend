@@ -13,6 +13,7 @@ import java.util.Optional;
 public interface UserAchievementRepository extends JpaRepository<UserAchievement, Long> {
     List<UserAchievement> findByUserOrderByAchievedAtDesc(User user);
     List<UserAchievement> findByUserAndHiddenFalseOrderByAchievedAtDesc(User user);
+    List<UserAchievement> findAllByOrderByAchievedAtDesc();
     Optional<UserAchievement> findByUserAndTypeAndPersonTmdbId(User user, String type, Long personTmdbId);
 
     @Modifying

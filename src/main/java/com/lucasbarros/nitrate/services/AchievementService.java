@@ -1,8 +1,10 @@
 package com.lucasbarros.nitrate.services;
 
 import com.lucasbarros.nitrate.dto.AchievementDTO;
+import com.lucasbarros.nitrate.dto.AdminAchievementAwardDTO;
 import com.lucasbarros.nitrate.dto.MovieCreditsDTO;
 import com.lucasbarros.nitrate.dto.PersonProgressDTO;
+import com.lucasbarros.nitrate.dto.UserSummaryDTO;
 import com.lucasbarros.nitrate.entities.User;
 import com.lucasbarros.nitrate.entities.UserAchievement;
 import com.lucasbarros.nitrate.repositories.ReviewRepository;
@@ -19,12 +21,15 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.text.Normalizer;
 import java.util.*;
 
 /**
- * Conquistas do perfil. Por enquanto, a filmografia completa: ter visto todos os filmes já
- * lançados de um diretor ou ator (os mesmos que a página da pessoa mostra). Confere ao abrir a
- * página da pessoa e, em segundo plano, depois de registrar um filme (direção e elenco principal).
+ * Conquistas do perfil. A principal é a filmografia completa: ter visto todos os filmes já
+ * lançados de um diretor ou ator (os mesmos que a página da pessoa mostra). Para os superfãs
+ * escolhidos a dedo, completar a filmografia vale a conquista "Maior fã", com card especial.
+ * Confere ao abrir a página da pessoa e, em segundo plano, depois de registrar um filme (direção
+ * e elenco principal). O admin também pode conceder a "Maior fã" à mão pelo painel.
  */
 @Service
 public class AchievementService {
@@ -35,6 +40,10 @@ public class AchievementService {
     public static final int MINIMO_FILMES = 5;
     // depois de registrar um filme, quantos do elenco conferir (cada um é uma filmografia do TMDB)
     private static final int ELENCO_CONFERIDO = 5;
+
+    // superfãs (nome como no TMDB, sem acento e em minúsculas): completar a filmografia deles dá
+    // a conquista "Maior fã" em vez da comum. Para incluir outro, basta acrescentar o nome aqui.
+    private static final Set<String> SUPERFAS = Set.of("robert pattinson");
 
     @Autowired private UserAchievementRepository achievementRepository;
     @Autowired private UserRepository userRepository;
@@ -53,26 +62,47 @@ public class AchievementService {
         Set<Long> lancados = filmografia.lancados();
         int vistos = lancados.isEmpty() ? 0 : reviewRepository.findTmdbIdsAssistidos(user, lancados).size();
 
+        // superfã: a filmografia completa vira "Maior fã" (e não a conquista comum)
+        String tipo = ehSuperfa(filmografia.pessoa().getName())
+                ? UserAchievement.MAIOR_FAN
+                : UserAchievement.FILMOGRAFIA_COMPLETA;
+
         Optional<UserAchievement> conquista = achievementRepository
-                .findByUserAndTypeAndPersonTmdbId(user, UserAchievement.FILMOGRAFIA_COMPLETA, tmdbId);
+                .findByUserAndTypeAndPersonTmdbId(user, tipo, tmdbId);
         if (conquista.isEmpty() && lancados.size() >= MINIMO_FILMES && vistos == lancados.size()) {
-            conquista = Optional.of(conceder(user, filmografia.pessoa(), lancados.size()));
+            conquista = Optional.of(conceder(user, filmografia.pessoa(), lancados.size(), tipo));
+            // quem já tinha a conquista comum dessa pessoa fica só com a de maior fã
+            if (UserAchievement.MAIOR_FAN.equals(tipo)) {
+                achievementRepository
+                        .findByUserAndTypeAndPersonTmdbId(user, UserAchievement.FILMOGRAFIA_COMPLETA, tmdbId)
+                        .ifPresent(achievementRepository::delete);
+            }
         }
         TmdbPersonDetailDTO pessoa = filmografia.pessoa();
         String slug = personSlugService.slug(pessoa.getId(), pessoa.getName());
         return new PersonProgressDTO(vistos, lancados.size(), conquista.map(c -> new AchievementDTO(c, slug)).orElse(null));
     }
 
-    private UserAchievement conceder(User user, TmdbPersonDetailDTO pessoa, int filmes) {
+    private UserAchievement conceder(User user, TmdbPersonDetailDTO pessoa, int filmes, String tipo) {
         try {
-            return achievementRepository.save(new UserAchievement(user, UserAchievement.FILMOGRAFIA_COMPLETA,
+            return achievementRepository.save(new UserAchievement(user, tipo,
                     pessoa.getId(), pessoa.getName(), pessoa.getProfilePath(), filmes));
         } catch (DataIntegrityViolationException e) {
             // a conferência em segundo plano e a página chegaram juntas: fica a que entrou primeiro
             return achievementRepository
-                    .findByUserAndTypeAndPersonTmdbId(user, UserAchievement.FILMOGRAFIA_COMPLETA, pessoa.getId())
+                    .findByUserAndTypeAndPersonTmdbId(user, tipo, pessoa.getId())
                     .orElseThrow(() -> e);
         }
+    }
+
+    /** "Robert Pattinson" e "robert pattinson" contam igual */
+    private static boolean ehSuperfa(String nome) {
+        if (nome == null) return false;
+        String limpo = Normalizer.normalize(nome, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .trim()
+                .toLowerCase(Locale.ROOT);
+        return SUPERFAS.contains(limpo);
     }
 
     /**
@@ -110,9 +140,72 @@ public class AchievementService {
                 ? achievementRepository.findByUserOrderByAchievedAtDesc(user)
                 : achievementRepository.findByUserAndHiddenFalseOrderByAchievedAtDesc(user);
         Map<Long, String> nomes = new HashMap<>();
-        conquistas.forEach(c -> nomes.put(c.getPersonTmdbId(), c.getPersonName()));
+        conquistas.stream().filter(c -> c.getSubjectUsername() == null)
+                .forEach(c -> nomes.put(c.getPersonTmdbId(), c.getPersonName()));
         Map<Long, String> slugs = personSlugService.slugs(nomes);
-        return conquistas.stream().map(c -> new AchievementDTO(c, slugs.get(c.getPersonTmdbId()))).toList();
+        return conquistas.stream()
+                .map(c -> new AchievementDTO(c, c.getSubjectUsername() == null ? slugs.get(c.getPersonTmdbId()) : null))
+                .toList();
+    }
+
+    /** painel: todas as conquistas concedidas, da mais recente para a mais antiga */
+    @Transactional(readOnly = true)
+    public List<AdminAchievementAwardDTO> todas() {
+        List<UserAchievement> conquistas = achievementRepository.findAllByOrderByAchievedAtDesc();
+        Map<Long, String> nomes = new HashMap<>();
+        conquistas.stream().filter(c -> c.getSubjectUsername() == null)
+                .forEach(c -> nomes.put(c.getPersonTmdbId(), c.getPersonName()));
+        Map<Long, String> slugs = personSlugService.slugs(nomes);
+        return conquistas.stream()
+                .map(c -> new AdminAchievementAwardDTO(new UserSummaryDTO(c.getUser()),
+                        new AchievementDTO(c, c.getSubjectUsername() == null ? slugs.get(c.getPersonTmdbId()) : null)))
+                .toList();
+    }
+
+    /** painel: concede a "Maior fã" à mão (de uma pessoa do TMDB ou de uma conta do Nitrate) */
+    @Transactional
+    public AchievementDTO concederManual(String username, String tipo, String ref) {
+        User user = userRepository.findFirstByUsernameIgnoreCase(Objects.requireNonNullElse(username, "").trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado: " + username));
+        String type = tipo(tipo);
+
+        if (UserAchievement.MAIOR_FAN_USUARIO.equals(type)) {
+            User alvo = userRepository
+                    .findFirstByUsernameIgnoreCase(Objects.requireNonNullElse(ref, "").trim().replaceFirst("^@", ""))
+                    .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado: " + ref));
+            UserAchievement conquista = achievementRepository
+                    .findByUserAndTypeAndPersonTmdbId(user, type, alvo.getId())
+                    .orElseGet(() -> achievementRepository.save(new UserAchievement(user, type, alvo)));
+            return new AchievementDTO(conquista, null);
+        }
+
+        PersonService.Filmografia filmografia = personService.filmografia(personService.resolver(ref));
+        TmdbPersonDetailDTO pessoa = filmografia.pessoa();
+        // a de maior fã substitui a conquista comum da mesma pessoa
+        achievementRepository.findByUserAndTypeAndPersonTmdbId(user, UserAchievement.FILMOGRAFIA_COMPLETA, pessoa.getId())
+                .ifPresent(achievementRepository::delete);
+        UserAchievement conquista = achievementRepository
+                .findByUserAndTypeAndPersonTmdbId(user, type, pessoa.getId())
+                .orElseGet(() -> achievementRepository.save(new UserAchievement(user, type, pessoa.getId(),
+                        pessoa.getName(), pessoa.getProfilePath(), filmografia.lancados().size())));
+        String slug = personSlugService.slug(pessoa.getId(), pessoa.getName());
+        return new AchievementDTO(conquista, slug);
+    }
+
+    /** painel: tira a conquista de quem recebeu */
+    @Transactional
+    public void revogar(Long id) {
+        UserAchievement conquista = achievementRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Conquista não encontrada. Id: " + id));
+        achievementRepository.delete(conquista);
+    }
+
+    private static String tipo(String tipo) {
+        String limpo = Objects.requireNonNullElse(tipo, "").trim().toUpperCase(Locale.ROOT);
+        if (!UserAchievement.MAIOR_FAN.equals(limpo) && !UserAchievement.MAIOR_FAN_USUARIO.equals(limpo)) {
+            throw new IllegalArgumentException("Conquista desconhecida: " + tipo);
+        }
+        return limpo;
     }
 
     @Transactional
@@ -123,8 +216,10 @@ public class AchievementService {
             throw new ForbiddenException("Você só pode alterar as suas próprias conquistas.");
         }
         conquista.setHidden(oculta);
-        String slug = personSlugService.slugs(Map.of(conquista.getPersonTmdbId(), conquista.getPersonName()))
-                .get(conquista.getPersonTmdbId());
+        String slug = conquista.getSubjectUsername() != null
+                ? null
+                : personSlugService.slugs(Map.of(conquista.getPersonTmdbId(), conquista.getPersonName()))
+                        .get(conquista.getPersonTmdbId());
         return new AchievementDTO(conquista, slug);
     }
 }
