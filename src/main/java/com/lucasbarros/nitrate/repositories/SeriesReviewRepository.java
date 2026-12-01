@@ -49,6 +49,10 @@ public interface SeriesReviewRepository extends JpaRepository<SeriesReview, Long
             "where r.rating is not null and r.seasonNumber is null and r.series.tmdbId in :tmdbIds group by r.series.tmdbId")
     List<Object[]> findMediasPorTmdbId(@Param("tmdbIds") Collection<Long> tmdbIds);
 
+    // quais destas séries (ids do TMDB) a pessoa já registrou, inteira, temporada ou episódio: página de alguém do elenco
+    @Query("select distinct r.series.tmdbId from SeriesReview r where r.user = :user and r.series.tmdbId in :tmdbIds")
+    List<Long> findTmdbIdsAssistidos(@Param("user") User user, @Param("tmdbIds") Collection<Long> tmdbIds);
+
     @Query("select distinct r.user from SeriesReview r where r.series = :series")
     List<User> findUsuariosQueRegistraram(@Param("series") Series series);
 

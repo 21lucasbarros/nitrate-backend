@@ -8,6 +8,7 @@ import com.lucasbarros.nitrate.dto.UserSummaryDTO;
 import com.lucasbarros.nitrate.entities.User;
 import com.lucasbarros.nitrate.entities.UserAchievement;
 import com.lucasbarros.nitrate.repositories.ReviewRepository;
+import com.lucasbarros.nitrate.repositories.SeriesReviewRepository;
 import com.lucasbarros.nitrate.repositories.UserAchievementRepository;
 import com.lucasbarros.nitrate.repositories.UserRepository;
 import com.lucasbarros.nitrate.services.exceptions.ForbiddenException;
@@ -48,6 +49,7 @@ public class AchievementService {
     @Autowired private UserAchievementRepository achievementRepository;
     @Autowired private UserRepository userRepository;
     @Autowired private ReviewRepository reviewRepository;
+    @Autowired private SeriesReviewRepository seriesReviewRepository;
     @Autowired private PersonService personService;
     @Autowired private PersonSlugService personSlugService;
     @Autowired private MovieService movieService;
@@ -60,7 +62,10 @@ public class AchievementService {
     private PersonProgressDTO progresso(User user, Long tmdbId) {
         PersonService.Filmografia filmografia = personService.filmografia(tmdbId);
         Set<Long> lancados = filmografia.lancados();
-        int vistos = lancados.isEmpty() ? 0 : reviewRepository.findTmdbIdsAssistidos(user, lancados).size();
+        // todos os filmes vistos marcam o pôster; na conta do progresso entram só os já lançados
+        Set<Long> todos = filmografia.tmdbIds();
+        Set<Long> assistidos = todos.isEmpty() ? Set.of() : new LinkedHashSet<>(reviewRepository.findTmdbIdsAssistidos(user, todos));
+        int vistos = (int) lancados.stream().filter(assistidos::contains).count();
 
         // superfã: a filmografia completa vira "Maior fã" (e não a conquista comum)
         String tipo = ehSuperfa(filmografia.pessoa().getName())
@@ -80,7 +85,15 @@ public class AchievementService {
         }
         TmdbPersonDetailDTO pessoa = filmografia.pessoa();
         String slug = personSlugService.slug(pessoa.getId(), pessoa.getName());
-        return new PersonProgressDTO(vistos, lancados.size(), conquista.map(c -> new AchievementDTO(c, slug)).orElse(null));
+        return new PersonProgressDTO(vistos, lancados.size(), conquista.map(c -> new AchievementDTO(c, slug)).orElse(null),
+                assistidos, seriesAssistidas(user, pessoa));
+    }
+
+    /** séries do elenco que você registrou; não entram no progresso nem nas conquistas, só marcam o pôster */
+    private Set<Long> seriesAssistidas(User user, TmdbPersonDetailDTO pessoa) {
+        Set<Long> tmdbIds = new HashSet<>();
+        pessoa.getTvCredits().getCast().forEach(c -> tmdbIds.add(c.getId()));
+        return tmdbIds.isEmpty() ? Set.of() : new LinkedHashSet<>(seriesReviewRepository.findTmdbIdsAssistidos(user, tmdbIds));
     }
 
     private UserAchievement conceder(User user, TmdbPersonDetailDTO pessoa, int filmes, String tipo) {
