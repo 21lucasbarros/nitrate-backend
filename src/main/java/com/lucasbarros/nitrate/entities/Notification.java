@@ -8,7 +8,7 @@ import java.util.Objects;
 
 /**
  * Aviso para a pessoa: um filme da watchlist chegou aos cinemas ou ao streaming, uma série
- * estreou ou ganhou temporada nova (Radar de Estreias), alguém começou a seguir ela, ou alguém
+ * estreou, ganhou temporada nova ou episódio novo (Radar de Estreias), alguém começou a seguir ela, ou alguém
  * marcou que assistiu um filme ou uma série com ela (convite de review em conjunto) e aceitou o convite dela.
  */
 @Entity
@@ -20,7 +20,7 @@ import java.util.Objects;
 public class Notification implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    public enum Type { CINEMA, STREAMING, FOLLOW, SERIES_PREMIERE, SERIES_SEASON, COLLAB_INVITE, COLLAB_ACCEPTED }
+    public enum Type { CINEMA, STREAMING, FOLLOW, SERIES_PREMIERE, SERIES_SEASON, SERIES_EPISODE, COLLAB_INVITE, COLLAB_ACCEPTED }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -35,13 +35,16 @@ public class Notification implements Serializable {
     @JoinColumn(name = "movie_id")
     private Movie movie;
 
-    // em SERIES_PREMIERE e SERIES_SEASON; nulo nos outros tipos
+    // em SERIES_PREMIERE, SERIES_SEASON e SERIES_EPISODE; nulo nos outros tipos
     @ManyToOne
     @JoinColumn(name = "series_id")
     private Series series;
 
-    // em SERIES_SEASON, a temporada que estreou
+    // em SERIES_SEASON, a temporada que estreou; em SERIES_EPISODE, a temporada do episódio
     private Integer seasonNumber;
+
+    // em SERIES_EPISODE, o episódio que foi ao ar
+    private Integer episodeNumber;
 
     // em COLLAB_INVITE e COLLAB_ACCEPTED; o filme vem da review de quem convidou (movie_id fica
     // nulo para não esbarrar na unicidade de (user, movie, type) ao assistir junto de novo)
@@ -98,6 +101,13 @@ public class Notification implements Serializable {
         return n;
     }
 
+    public static Notification novoEpisodio(User user, Series series, int seasonNumber, int episodeNumber, String detail) {
+        Notification n = novaTemporada(user, series, seasonNumber, detail);
+        n.type = Type.SERIES_EPISODE;
+        n.episodeNumber = episodeNumber;
+        return n;
+    }
+
     public static Notification follow(User seguido, User seguidor) {
         Notification n = new Notification();
         n.user = seguido;
@@ -147,6 +157,7 @@ public class Notification implements Serializable {
     public Movie getMovie() { return movie; }
     public Series getSeries() { return series; }
     public Integer getSeasonNumber() { return seasonNumber; }
+    public Integer getEpisodeNumber() { return episodeNumber; }
     public ReviewCollaboration getCollaboration() { return collaboration; }
     public SeriesReviewCollaboration getSeriesCollaboration() { return seriesCollaboration; }
     public User getActor() { return actor; }

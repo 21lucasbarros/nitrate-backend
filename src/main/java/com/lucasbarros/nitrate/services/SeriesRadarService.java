@@ -33,7 +33,8 @@ import java.util.Objects;
  * Radar de Estreias das séries: junto com o dos filmes (Cron Job em /admin/release-radar),
  * confere as séries que alguém tem na watchlist ou já registrou e avisa quando
  * - o primeiro episódio vai ao ar (SERIES_PREMIERE), ou
- * - uma temporada nova estreia numa série que segue no ar (SERIES_SEASON).
+ * - uma temporada nova estreia numa série que segue no ar (SERIES_SEASON), ou
+ * - sai um episódio novo de uma série que a pessoa acompanha episódio por episódio (SERIES_EPISODE).
  *
  * Como nos filmes, o aviso nasce da mudança de estado entre duas verificações: uma série antiga
  * (ou uma temporada antiga) não gera aviso só porque a série entrou na watchlist hoje.
@@ -105,10 +106,40 @@ public class SeriesRadarService {
             }
         }
 
+        // episódio novo, a partir do segundo da temporada: o primeiro já é a estreia da série ou da temporada
+        TmdbTvDetailDTO.Episode episodio = episodioNoAr(d, hoje);
+        if (estreou && episodio != null && episodio.getEpisodeNumber() > 1) {
+            LocalDate dataEpisodio = TmdbImportService.extrairData(episodio.getAirDate());
+            boolean novo = serie.getRadarUltimoEpisodio() != null && serie.getRadarUltimoEpisodioTemporada() != null
+                    ? posicao(episodio.getSeasonNumber(), episodio.getEpisodeNumber())
+                        > posicao(serie.getRadarUltimoEpisodioTemporada(), serie.getRadarUltimoEpisodio())
+                    : recente(dataEpisodio, hoje);
+            if (novo) {
+                String texto = "Temporada " + episodio.getSeasonNumber() + " · Episódio " + episodio.getEpisodeNumber()
+                        + " · foi ao ar em " + dataEpisodio.format(DATA);
+                avisos += avisarEpisodio(serie, episodio.getSeasonNumber(), episodio.getEpisodeNumber(), detalhe(texto, d));
+            }
+        }
+
         boolean noAr = SeriesService.emExibicao(d);
-        seriesRepository.atualizarRadar(serie.getId(), estreia, estreou, numeroUltima, d.getStatus(),
-                noAr ? null : SeriesSearchResultDTO.ano(d.getLastAirDate()), Instant.now());
+        seriesRepository.atualizarRadar(serie.getId(), estreia, estreou, numeroUltima,
+                episodio == null ? null : episodio.getSeasonNumber(),
+                episodio == null ? null : episodio.getEpisodeNumber(),
+                d.getStatus(), noAr ? null : SeriesSearchResultDTO.ano(d.getLastAirDate()), Instant.now());
         return avisos;
+    }
+
+    /** o último episódio que já foi ao ar (fora os especiais), ou nulo se o TMDB não sabe */
+    private static TmdbTvDetailDTO.Episode episodioNoAr(TmdbTvDetailDTO d, LocalDate hoje) {
+        TmdbTvDetailDTO.Episode e = d.getLastEpisodeToAir();
+        if (e == null || e.getSeasonNumber() == null || e.getSeasonNumber() <= 0 || e.getEpisodeNumber() == null) return null;
+        LocalDate data = TmdbImportService.extrairData(e.getAirDate());
+        return data != null && !data.isAfter(hoje) ? e : null;
+    }
+
+    /** para comparar episódios: T2E10 vem depois de T2E9 e antes de T3E1 */
+    static long posicao(int temporada, int episodio) {
+        return temporada * 100_000L + episodio;
     }
 
     /** a maior temporada (fora os especiais, que são a 0) cujo primeiro episódio já foi ao ar */
@@ -156,6 +187,42 @@ public class SeriesRadarService {
             }
         }
         return criados;
+    }
+
+    private int avisarEpisodio(Series serie, int temporada, int episodio, String detalhe) {
+        int criados = 0;
+        for (User user : acompanhando(seriesReviewRepository.findEpisodiosRegistrados(serie), temporada, episodio)) {
+            if (!notificationRepository.existsByUserAndSeriesAndTypeAndSeasonNumberAndEpisodeNumber(
+                    user, serie, Notification.Type.SERIES_EPISODE, temporada, episodio)) {
+                notificationRepository.save(Notification.novoEpisodio(user, serie, temporada, episodio, detalhe));
+                criados++;
+            }
+        }
+        return criados;
+    }
+
+    /**
+     * Quem acompanha a série episódio por episódio e ainda não registrou o episódio novo. Para não
+     * avisar quem largou a série, o episódio mais adiantado da pessoa tem que ser da mesma temporada
+     * do novo ou da anterior (parou no T2E5 e saiu o T2E6 ou o T3E2).
+     *
+     * @param registros linhas [User, temporada, episódio] de findEpisodiosRegistrados
+     */
+    static List<User> acompanhando(List<Object[]> registros, int temporada, int episodio) {
+        Map<Long, User> porId = new LinkedHashMap<>();
+        Map<Long, int[]> maisAdiantado = new LinkedHashMap<>();
+        for (Object[] linha : registros) {
+            User user = (User) linha[0];
+            int[] atual = {(Integer) linha[1], (Integer) linha[2]};
+            porId.putIfAbsent(user.getId(), user);
+            maisAdiantado.merge(user.getId(), atual,
+                    (a, b) -> posicao(a[0], a[1]) >= posicao(b[0], b[1]) ? a : b);
+        }
+        long novo = posicao(temporada, episodio);
+        return maisAdiantado.entrySet().stream()
+                .filter(e -> posicao(e.getValue()[0], e.getValue()[1]) < novo && e.getValue()[0] >= temporada - 1)
+                .map(e -> porId.get(e.getKey()))
+                .toList();
     }
 
     /** quem tem a série na watchlist e quem já registrou a série ou uma temporada dela */

@@ -56,6 +56,12 @@ public interface SeriesReviewRepository extends JpaRepository<SeriesReview, Long
     @Query("select distinct r.user from SeriesReview r where r.series = :series")
     List<User> findUsuariosQueRegistraram(@Param("series") Series series);
 
+    // Radar de Estreias, episódio novo: quem acompanha a série episódio por episódio e até onde chegou.
+    // Linhas: [User user, Integer temporada, Integer episodio], uma por registro de episódio
+    @Query("select r.user, r.seasonNumber, r.episodeNumber from SeriesReview r " +
+            "where r.series = :series and r.seasonNumber is not null and r.episodeNumber is not null")
+    List<Object[]> findEpisodiosRegistrados(@Param("series") Series series);
+
     @Query("select r.watchedOn from SeriesReview r where r.user = :user and r.watchedOn is not null")
     List<LocalDate> findDatasAssistidas(@Param("user") User user);
 

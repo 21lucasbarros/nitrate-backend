@@ -39,9 +39,12 @@ public interface SeriesRepository extends JpaRepository<Series, Long> {
     @Modifying
     @Transactional
     @Query("update Series s set s.firstAirDate = :estreia, s.radarEstreou = :estreou, " +
-            "s.radarUltimaTemporada = :ultimaTemporada, s.status = :status, s.lastAirYear = :lastAirYear, " +
+            "s.radarUltimaTemporada = :ultimaTemporada, s.radarUltimoEpisodioTemporada = :episodioTemporada, " +
+            "s.radarUltimoEpisodio = :episodio, s.status = :status, s.lastAirYear = :lastAirYear, " +
             "s.radarVerificadoEm = :agora where s.id = :id")
     void atualizarRadar(@Param("id") Long id, @Param("estreia") LocalDate estreia, @Param("estreou") boolean estreou,
-                        @Param("ultimaTemporada") Integer ultimaTemporada, @Param("status") String status,
+                        @Param("ultimaTemporada") Integer ultimaTemporada,
+                        @Param("episodioTemporada") Integer episodioTemporada, @Param("episodio") Integer episodio,
+                        @Param("status") String status,
                         @Param("lastAirYear") Integer lastAirYear, @Param("agora") Instant agora);
 }

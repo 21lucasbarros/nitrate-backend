@@ -10,11 +10,13 @@ import com.lucasbarros.nitrate.entities.SeriesReviewCollaboration;
 import java.time.Instant;
 
 // `movie` vem nas estreias de filmes e nos convites de review em conjunto de filme, `series` em
-// SERIES_PREMIERE e SERIES_SEASON (com `seasonNumber` na temporada nova) e nos convites de registro de
+// SERIES_PREMIERE, SERIES_SEASON e SERIES_EPISODE (com `seasonNumber` na temporada nova, mais
+// `episodeNumber` no episódio novo) e nos convites de registro de
 // série em conjunto, `actor` em FOLLOW e nos convites e `collaboration` nos convites (COLLAB_INVITE e
 // COLLAB_ACCEPTED); os outros ficam nulos
 public record NotificationDTO(Long id, Notification.Type type, String detail, Instant createdAt, boolean read,
-                              MovieDTO movie, SeriesDTO series, Integer seasonNumber, UserSummaryDTO actor,
+                              MovieDTO movie, SeriesDTO series, Integer seasonNumber, Integer episodeNumber,
+                              UserSummaryDTO actor,
                               Collaboration collaboration) {
 
     // o estado do convite agora (a notificação pode ter sido vista antes de a pessoa responder). Em
@@ -38,6 +40,7 @@ public record NotificationDTO(Long id, Notification.Type type, String detail, In
                 filme(n) == null ? null : new MovieDTO(filme(n)),
                 serie(n) == null ? null : new SeriesDTO(serie(n)),
                 n.getSeasonNumber(),
+                n.getEpisodeNumber(),
                 n.getActor() == null ? null : new UserSummaryDTO(n.getActor()),
                 n.getCollaboration() != null ? new Collaboration(n.getCollaboration())
                         : n.getSeriesCollaboration() != null ? new Collaboration(n.getSeriesCollaboration()) : null);

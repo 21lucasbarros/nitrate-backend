@@ -42,6 +42,10 @@ public class Series implements Serializable {
     // maior temporada (fora os especiais) já no ar na última verificação; nulo = nunca verificada
     private Integer radarUltimaTemporada;
 
+    // último episódio no ar na última verificação (temporada e número); nulos = nunca verificada
+    private Integer radarUltimoEpisodioTemporada;
+    private Integer radarUltimoEpisodio;
+
     // quando o radar olhou a série pela última vez: as menos recentes vão primeiro
     private Instant radarVerificadoEm;
 
@@ -105,6 +109,12 @@ public class Series implements Serializable {
 
     public Integer getRadarUltimaTemporada() { return radarUltimaTemporada; }
     public void setRadarUltimaTemporada(Integer radarUltimaTemporada) { this.radarUltimaTemporada = radarUltimaTemporada; }
+
+    public Integer getRadarUltimoEpisodioTemporada() { return radarUltimoEpisodioTemporada; }
+    public void setRadarUltimoEpisodioTemporada(Integer radarUltimoEpisodioTemporada) { this.radarUltimoEpisodioTemporada = radarUltimoEpisodioTemporada; }
+
+    public Integer getRadarUltimoEpisodio() { return radarUltimoEpisodio; }
+    public void setRadarUltimoEpisodio(Integer radarUltimoEpisodio) { this.radarUltimoEpisodio = radarUltimoEpisodio; }
 
     public Instant getRadarVerificadoEm() { return radarVerificadoEm; }
     public void setRadarVerificadoEm(Instant radarVerificadoEm) { this.radarVerificadoEm = radarVerificadoEm; }

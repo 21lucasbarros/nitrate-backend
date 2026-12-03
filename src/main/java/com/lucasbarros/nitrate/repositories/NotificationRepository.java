@@ -21,6 +21,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     boolean existsByUserAndMovieAndType(User user, Movie movie, Notification.Type type);
     boolean existsByUserAndSeriesAndType(User user, Series series, Notification.Type type);
     boolean existsByUserAndSeriesAndTypeAndSeasonNumber(User user, Series series, Notification.Type type, Integer seasonNumber);
+    boolean existsByUserAndSeriesAndTypeAndSeasonNumberAndEpisodeNumber(User user, Series series, Notification.Type type,
+                                                                        Integer seasonNumber, Integer episodeNumber);
 
     @Modifying
     @Query("update Notification n set n.readAt = :agora where n.user = :user and n.readAt is null")

@@ -54,6 +54,10 @@ public class TmdbTvDetailDTO {
     @JsonProperty("next_episode_to_air")
     private Episode nextEpisodeToAir;
 
+    // o episódio mais recente que já foi ao ar (Radar de Estreias: episódio novo)
+    @JsonProperty("last_episode_to_air")
+    private Episode lastEpisodeToAir;
+
     @JsonProperty("aggregate_credits")
     private AggregateCredits aggregateCredits;
 
@@ -222,6 +226,8 @@ public class TmdbTvDetailDTO {
     public void setSeasons(List<Season> seasons) { this.seasons = seasons; }
     public Episode getNextEpisodeToAir() { return nextEpisodeToAir; }
     public void setNextEpisodeToAir(Episode nextEpisodeToAir) { this.nextEpisodeToAir = nextEpisodeToAir; }
+    public Episode getLastEpisodeToAir() { return lastEpisodeToAir; }
+    public void setLastEpisodeToAir(Episode lastEpisodeToAir) { this.lastEpisodeToAir = lastEpisodeToAir; }
     public AggregateCredits getAggregateCredits() { return aggregateCredits; }
     public void setAggregateCredits(AggregateCredits aggregateCredits) { this.aggregateCredits = aggregateCredits; }
 }
