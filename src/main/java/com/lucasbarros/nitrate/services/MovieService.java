@@ -30,6 +30,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -137,7 +138,10 @@ public class MovieService {
             return resultados;
         }
 
-        List<TmdbMovieSummaryDTO> encontrados = tmdbClient.pesquisarFilmes(termo.trim()).getResults();
+        List<TmdbMovieSummaryDTO> encontrados = BuscaTolerante.pesquisar(termo.trim(),
+                t -> tmdbClient.pesquisarFilmes(t).getResults(),
+                TmdbMovieSummaryDTO::getId,
+                resumo -> Arrays.asList(resumo.getTitle(), resumo.getOriginalTitle()));
 
         List<Long> tmdbIds = new ArrayList<>();
         for (TmdbMovieSummaryDTO resumo : encontrados) {

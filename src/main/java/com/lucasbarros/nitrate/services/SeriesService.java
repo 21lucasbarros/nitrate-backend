@@ -32,6 +32,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -89,7 +90,10 @@ public class SeriesService {
     // sem @Transactional para não segurar uma conexão do banco enquanto espera o TMDB
     public List<SeriesSearchResultDTO> pesquisar(String termo) {
         if (termo == null || termo.trim().length() < TERMO_MIN) return List.of();
-        return comIdsLocais(tmdbClient.pesquisarSeries(termo.trim()).getResults());
+        return comIdsLocais(BuscaTolerante.pesquisar(termo.trim(),
+                t -> tmdbClient.pesquisarSeries(t).getResults(),
+                TmdbTvSummaryDTO::getId,
+                resumo -> Arrays.asList(resumo.getName(), resumo.getOriginalName())));
     }
 
     public List<SeriesSearchResultDTO> emAlta() {
