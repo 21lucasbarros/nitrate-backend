@@ -1,12 +1,15 @@
 package com.lucasbarros.nitrate.resources.exceptions;
 
 import com.lucasbarros.nitrate.services.exceptions.ConflictException;
-import com.lucasbarros.nitrate.services.exceptions.EmailJaCadastradoException;
+import com.lucasbarros.nitrate.services.exceptions.EmailNaoVerificadoException;
+import com.lucasbarros.nitrate.services.exceptions.ServicoIndisponivelException;
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.services.exceptions.ForbiddenException;
 import com.lucasbarros.nitrate.services.exceptions.ResourceNotFoundException;
 import com.lucasbarros.nitrate.services.exceptions.TooManyRequestsException;
 import com.lucasbarros.nitrate.services.exceptions.UsernameJaCadastradoException;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ControllerAdvice;
@@ -32,17 +35,6 @@ public class ResourceExceptionHandler {
 
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(erro);
 
-    }
-
-    @ExceptionHandler(EmailJaCadastradoException.class)
-    public ResponseEntity<StandardError> emailJaCadastrado(EmailJaCadastradoException e, HttpServletRequest request) {
-        StandardError erro = new StandardError();
-        erro.setTimestamp(Instant.now());
-        erro.setStatus(HttpStatus.CONFLICT.value());
-        erro.setError("E-mail já cadastrado");
-        erro.setMessage(e.getMessage());
-        erro.setPath(request.getRequestURI());
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(erro);
     }
 
     @ExceptionHandler(AuthenticationException.class)
@@ -122,8 +114,9 @@ public class ResourceExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(erro);
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<StandardError> validacaoInvalida(IllegalArgumentException e, HttpServletRequest request) {
+    // mensagens escritas para quem usa o site (regras de negócio)
+    @ExceptionHandler(ValidacaoException.class)
+    public ResponseEntity<StandardError> validacaoInvalida(ValidacaoException e, HttpServletRequest request) {
         StandardError erro = new StandardError();
         erro.setTimestamp(Instant.now());
         erro.setStatus(HttpStatus.BAD_REQUEST.value());
@@ -131,6 +124,55 @@ public class ResourceExceptionHandler {
         erro.setMessage(e.getMessage());
         erro.setPath(request.getRequestURI());
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(erro);
+    }
+
+    // qualquer outra IllegalArgumentException pode vir de dentro de uma biblioteca, com detalhes
+    // internos na mensagem: continua 400, mas com uma mensagem genérica
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<StandardError> argumentoInvalido(IllegalArgumentException e, HttpServletRequest request) {
+        StandardError erro = new StandardError();
+        erro.setTimestamp(Instant.now());
+        erro.setStatus(HttpStatus.BAD_REQUEST.value());
+        erro.setError("Dados inválidos");
+        erro.setMessage("Os dados enviados são inválidos.");
+        erro.setPath(request.getRequestURI());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(erro);
+    }
+
+    // restrição do banco (único, chave estrangeira): quase sempre duas requisições ao mesmo tempo.
+    // A mensagem do banco tem nomes de tabela e valores, então não vai na resposta
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<StandardError> integridade(DataIntegrityViolationException e, HttpServletRequest request) {
+        StandardError erro = new StandardError();
+        erro.setTimestamp(Instant.now());
+        erro.setStatus(HttpStatus.CONFLICT.value());
+        erro.setError("Conflito");
+        erro.setMessage("Não foi possível salvar: os dados mudaram ao mesmo tempo. Tente de novo.");
+        erro.setPath(request.getRequestURI());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(erro);
+    }
+
+    @ExceptionHandler(EmailNaoVerificadoException.class)
+    public ResponseEntity<StandardError> emailNaoVerificado(EmailNaoVerificadoException e, HttpServletRequest request) {
+        StandardError erro = new StandardError();
+        erro.setTimestamp(Instant.now());
+        erro.setStatus(HttpStatus.FORBIDDEN.value());
+        erro.setError("E-mail não confirmado");
+        erro.setMessage(e.getMessage());
+        erro.setCode("EMAIL_NOT_VERIFIED");
+        erro.setPath(request.getRequestURI());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(erro);
+    }
+
+    @ExceptionHandler(ServicoIndisponivelException.class)
+    public ResponseEntity<StandardError> servicoIndisponivel(ServicoIndisponivelException e, HttpServletRequest request) {
+        StandardError erro = new StandardError();
+        erro.setTimestamp(Instant.now());
+        erro.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
+        erro.setError("Serviço indisponível");
+        erro.setMessage(e.getMessage());
+        erro.setPath(request.getRequestURI());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After", "30").body(erro);
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)

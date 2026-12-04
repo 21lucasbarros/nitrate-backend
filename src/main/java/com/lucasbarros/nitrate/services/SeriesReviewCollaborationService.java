@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.SeriesCollaborationDTO;
 import com.lucasbarros.nitrate.entities.Notification;
 import com.lucasbarros.nitrate.entities.ReviewCollaboration.Status;
@@ -59,6 +60,7 @@ public class SeriesReviewCollaborationService {
             return;
         }
 
+        collaborationRepository.travarReview(review.getId());
         for (SeriesReviewCollaboration c : new ArrayList<>(review.getInvites())) {
             String nome = c.getInvitee().getUsername().toLowerCase(Locale.ROOT);
             boolean continua = nomes.remove(nome);
@@ -77,6 +79,11 @@ public class SeriesReviewCollaborationService {
             SeriesReviewCollaboration c = collaborationRepository.save(new SeriesReviewCollaboration(review, convidado));
             review.getInvites().add(c);
             notificationRepository.save(Notification.conviteDeReview(c));
+        }
+        // contado no banco, com o registro travado: duas edições ao mesmo tempo não passam juntas do teto
+        if (collaborationRepository.countByAuthorReview(review) > ReviewCollaborationService.MAX_PESSOAS) {
+            throw new ValidacaoException("Dá para marcar até " + ReviewCollaborationService.MAX_PESSOAS
+                    + " pessoas num registro em conjunto.");
         }
     }
 
@@ -129,25 +136,24 @@ public class SeriesReviewCollaborationService {
     }
 
     /**
-     * Um dos registros da sessão foi editado. Quem aceitou usando o texto de quem convidou recebe as
-     * edições desse texto; se ela própria mudar o texto, o registro passa a ser só dela.
+     * Um dos registros da sessão foi editado. Quem aceitou usando o texto de quem convidou recebeu
+     * uma cópia dele no aceite (texto e spoiler, uma vez só); depois disso cada um edita o seu, e a
+     * edição de quem convidou não muda o registro de mais ninguém. Se quem aceitou muda o texto, a
+     * marca de texto compartilhado sai.
      */
     @Transactional
     public void aoAtualizar(SeriesReview review) {
         SeriesReviewCollaboration recebido = review.getCollaboration();
-        if (recebido != null) {
-            if (recebido.getStatus() == Status.ACCEPTED && recebido.isSharedText()
-                    && !Objects.equals(review.getText(), recebido.getAuthorReview().getText())) {
-                recebido.setSharedText(false);
-            }
-            return;
+        if (recebido != null && recebido.getStatus() == Status.ACCEPTED && recebido.isSharedText()
+                && !Objects.equals(review.getText(), recebido.getAuthorReview().getText())) {
+            recebido.setSharedText(false);
         }
+        // quem convidou mudou o texto: as cópias ficam como estão, só deixam de ser "o texto de quem convidou"
         for (SeriesReviewCollaboration c : review.getInvites()) {
-            if (c.getStatus() != Status.ACCEPTED || !c.isSharedText()) continue;
-            SeriesReview copia = c.getInviteeReview();
-            copia.setText(review.getText());
-            copia.setSpoiler(review.isSpoiler());
-            copia.setUpdatedAt(Instant.now());
+            if (c.getStatus() == Status.ACCEPTED && c.isSharedText() && c.getInviteeReview() != null
+                    && !Objects.equals(review.getText(), c.getInviteeReview().getText())) {
+                c.setSharedText(false);
+            }
         }
     }
 

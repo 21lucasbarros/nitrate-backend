@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.entities.PasswordResetToken;
 import com.lucasbarros.nitrate.entities.User;
 import com.lucasbarros.nitrate.repositories.PasswordResetTokenRepository;
@@ -10,7 +11,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.util.HtmlUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -57,7 +57,8 @@ public class PasswordResetService {
             return;
         }
         Optional<User> encontrado = userRepository.findFirstByEmailIgnoreCase(email);
-        if (encontrado.isEmpty()) return;
+        // a conta das listas oficiais não tem senha que alguém possa escolher
+        if (encontrado.isEmpty() || NitrateAccountService.ehConta(encontrado.get())) return;
         User user = encontrado.get();
 
         Instant agora = Instant.now();
@@ -67,8 +68,7 @@ public class PasswordResetService {
         tokenRepository.save(new PasswordResetToken(user, hash(token), agora.plus(VALIDADE)));
 
         String link = frontendUrl.replaceAll("/+$", "") + "/redefinir-senha?token=" + token;
-        emailService.enviarEmSegundoPlano(user.getEmail(), "Redefinir sua senha do Nitrate",
-                html(user.getName(), link), texto(user.getName(), link));
+        emailService.enviarEmSegundoPlano(user.getEmail(), "Redefinir sua senha do Nitrate", html(link), texto(link));
     }
 
     @Transactional
@@ -77,8 +77,8 @@ public class PasswordResetService {
                 ? null
                 : tokenRepository.findByTokenHash(hash(token.trim())).orElse(null);
         Instant agora = Instant.now();
-        if (pedido == null || pedido.expirado(agora)) {
-            throw new IllegalArgumentException("Este link é inválido ou expirou. Peça um novo.");
+        if (pedido == null || pedido.expirado(agora) || NitrateAccountService.ehConta(pedido.getUser())) {
+            throw new ValidacaoException("Este link é inválido ou expirou. Peça um novo.");
         }
         AuthService.validarSenha(novaSenha);
 
@@ -86,6 +86,8 @@ public class PasswordResetService {
         user.setPasswordHash(passwordEncoder.encode(novaSenha));
         user.setPasswordChangedAt(agora);
         user.setSessionsRevokedAt(agora); // derruba as sessões abertas
+        // o link chegou ao e-mail da conta: isso também prova que o endereço é dela
+        user.setEmailVerified(true);
         userRepository.save(user);
         tokenRepository.deleteAllByUser(user);
         // quem estava bloqueado por senhas erradas volta a conseguir entrar com a nova
@@ -107,26 +109,17 @@ public class PasswordResetService {
         }
     }
 
-    private static String texto(String nome, String link) {
-        return "Olá, " + nome + "!\n\n"
+    private static String texto(String link) {
+        return "Olá!\n\n"
                 + "Recebemos um pedido para redefinir a senha da sua conta no Nitrate. "
                 + "Para escolher uma nova senha, abra o link abaixo (ele vale por 30 minutos):\n\n"
                 + link + "\n\n"
                 + "Se não foi você, ignore este e-mail: sua senha continua a mesma.";
     }
 
-    private static String html(String nome, String link) {
-        String nomeSeguro = HtmlUtils.htmlEscape(nome);
-        String linkSeguro = HtmlUtils.htmlEscape(link);
-        return """
-                <div style="font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 32px 24px; color: #1a1b1e;">
-                  <p style="font-size: 20px; font-weight: 700; letter-spacing: -0.5px; text-transform: uppercase; margin: 0 0 24px;">Nitrate<span style="color: #FF7A33;">.</span></p>
-                  <p style="font-size: 16px; line-height: 1.6;">Olá, %s!</p>
-                  <p style="font-size: 16px; line-height: 1.6;">Recebemos um pedido para redefinir a senha da sua conta. Clique no botão para escolher uma nova senha. O link vale por 30 minutos.</p>
-                  <p style="margin: 32px 0;"><a href="%s" style="background: #FF6A1C; color: #141517; text-decoration: none; font-weight: 600; padding: 14px 28px; border-radius: 999px; display: inline-block;">Redefinir senha</a></p>
-                  <p style="font-size: 14px; line-height: 1.6; color: #6b6f76;">Se o botão não funcionar, copie e cole este endereço no navegador:<br><a href="%s" style="color: #3b6fd8; word-break: break-all;">%s</a></p>
-                  <p style="font-size: 14px; line-height: 1.6; color: #6b6f76;">Se não foi você, ignore este e-mail: sua senha continua a mesma.</p>
-                </div>
-                """.formatted(nomeSeguro, linkSeguro, linkSeguro, linkSeguro);
+    private static String html(String link) {
+        return EmailModelos.html(new String[]{
+                "Recebemos um pedido para redefinir a senha da sua conta. Clique no botão para escolher uma nova senha. O link vale por 30 minutos."
+        }, "Redefinir senha", link, "Se não foi você, ignore este e-mail: sua senha continua a mesma.");
     }
 }

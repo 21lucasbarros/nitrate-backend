@@ -38,7 +38,7 @@ export JWT_SECRET="uma-chave-secreta-com-pelo-menos-32-bytes"
 
 Para usar outro banco, altere `spring.datasource.url` no `application.yaml`.
 
-Durante o desenvolvimento, o Hibernate usa `ddl-auto: update` e atualiza as tabelas automaticamente. Não coloque senhas ou chaves no Git.
+Durante o desenvolvimento, o Hibernate usa `ddl-auto: update` e atualiza as tabelas automaticamente. Em produção, quem cuida do schema é o Flyway (veja [Banco de dados e migrations](#banco-de-dados-e-migrations)). Não coloque senhas ou chaves no Git.
 
 ## Executando
 
@@ -333,8 +333,21 @@ O Coolify constrói o `Dockerfile` da raiz. A imagem usa o perfil `prod` (`appli
 | `EMAIL_FROM`           | remetente de um domínio verificado no Resend, ex.: `Nitrate <nao-responda@seudominio.com>` |
 | `FRONTEND_URL`         | endereço do front, usado no link do e-mail, ex.: `https://nitrate.com.br`   |
 | `PORT`                 | opcional, padrão `8080`                                                     |
+| `COOKIE_DOMAIN`        | domínio do cookie de sessão, ex.: `nitrate.com.br` (para o Next também recebê-lo). Vazio em localhost |
+| `COOKIE_SECURE`        | opcional, padrão `true`; só desligue em desenvolvimento sem HTTPS           |
+| `TRUSTED_PROXIES`      | quantos proxies na frente da API escrevem no `X-Forwarded-For`, padrão `1` (o do Coolify). `0` ignora o header |
+| `TMDB_BUDGET_PER_MINUTE` | opcional, padrão `1500`; chamadas ao TMDB por minuto, somando tudo. Acima disso, 503 |
+| `DB_POOL_MAX`          | opcional, padrão `10`; conexões simultâneas no pool do banco                |
+| `ASYNC_THREADS` / `ASYNC_QUEUE` | opcional, padrão `4` / `500`; tarefas em segundo plano (grafo, conquistas) |
+| `JPA_DDL_AUTO`         | opcional; em produção é `validate`. `none` desliga a conferência numa emergência |
 
 4. No front, configure `NEXT_PUBLIC_API_URL` com a URL da API (é um argumento do build, então mudar o valor exige um build novo).
+
+### Banco de dados e migrations
+
+O schema é versionado com Flyway, em `src/main/resources/db/migration`. Em produção o Hibernate roda com `ddl-auto: validate`: ele confere as entidades e não altera nada. O banco que já existia antes do Flyway é marcado como versão 1 pelo `baseline-on-migrate`, então o `V1__baseline.sql` (o schema antigo, para bancos novos) não roda nele, e sim do `V2` em diante.
+
+Recomendado no Postgres: um papel dono das tabelas, usado só para as migrations, e um papel da aplicação com apenas `SELECT/INSERT/UPDATE/DELETE`. Também vale conferir, uma vez, se existem contas com o mesmo e-mail em maiúsculas e minúsculas (ver o comentário em `V3__confirmacao_de_email.sql`): a migração não falha nesse caso, mas só cria o índice único `ux_user_email_lower` quando não há duplicatas.
 
 ### Tarefas agendadas
 

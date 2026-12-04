@@ -22,7 +22,7 @@ public class UserBadge implements Serializable {
     private User user;
 
     // texto, e não @Enumerated: o Hibernate criaria um check com os valores do enum e não o
-    // atualizaria, recusando selos novos (o mesmo problema do tb_notification, ver SchemaAdjustments)
+    // atualizaria, recusando selos novos (o mesmo problema do tb_notification, ver a migration V2)
     @Column(nullable = false, length = 40)
     private String type;
 

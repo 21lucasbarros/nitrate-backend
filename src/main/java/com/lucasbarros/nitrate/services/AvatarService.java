@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.UserProfileDTO;
 import com.lucasbarros.nitrate.entities.User;
 import com.lucasbarros.nitrate.entities.UserAvatar;
@@ -50,12 +51,12 @@ public class AvatarService {
 
     @Transactional
     public UserProfileDTO salvar(User user, MultipartFile arquivo) {
-        if (arquivo == null || arquivo.isEmpty()) throw new IllegalArgumentException("Escolha uma imagem.");
+        if (arquivo == null || arquivo.isEmpty()) throw new ValidacaoException("Escolha uma imagem.");
         byte[] jpeg;
         try {
             jpeg = quadrado(ler(arquivo.getBytes()));
         } catch (IOException e) {
-            throw new IllegalArgumentException("Não foi possível ler a imagem. Envie um JPG ou PNG.");
+            throw new ValidacaoException("Não foi possível ler a imagem. Envie um JPG ou PNG.");
         }
 
         User salvo = userRepository.findById(user.getId()).orElseThrow();
@@ -87,12 +88,12 @@ public class AvatarService {
     private static BufferedImage ler(byte[] bytes) throws IOException {
         try (ImageInputStream entrada = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
             Iterator<ImageReader> leitores = ImageIO.getImageReaders(entrada);
-            if (!leitores.hasNext()) throw new IllegalArgumentException("Formato não suportado. Envie um JPG ou PNG.");
+            if (!leitores.hasNext()) throw new ValidacaoException("Formato não suportado. Envie um JPG ou PNG.");
             ImageReader leitor = leitores.next();
             try {
                 leitor.setInput(entrada, true, true);
                 if (leitor.getWidth(0) > LADO_MAX_ORIGINAL || leitor.getHeight(0) > LADO_MAX_ORIGINAL) {
-                    throw new IllegalArgumentException("Imagem grande demais. Use uma de até " + LADO_MAX_ORIGINAL + " px de lado.");
+                    throw new ValidacaoException("Imagem grande demais. Use uma de até " + LADO_MAX_ORIGINAL + " px de lado.");
                 }
                 int maior = Math.max(leitor.getWidth(0), leitor.getHeight(0));
                 ImageReadParam parametros = leitor.getDefaultReadParam();

@@ -39,7 +39,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.locks.ReentrantLock;
 
 @Service
 public class MovieService {
@@ -53,7 +52,8 @@ public class MovieService {
     @Autowired
     private MovieRepository movieRepository;
 
-    private final ReentrantLock importacao = new ReentrantLock();
+    // uma trava por filme: duas aberturas simultâneas do mesmo filme não importam em dobro
+    private final TravaPorChave<Long> importacao = new TravaPorChave<>();
 
     @Autowired
     private TmdbClient tmdbClient;
@@ -158,18 +158,12 @@ public class MovieService {
         return resultados;
     }
 
-    // trava: duas requisições simultâneas para o mesmo filme não podem importar em dobro
-    // (o tmdbId é único). A importação roda e faz commit na sua própria transação.
-    // ReentrantLock e não synchronized: com virtual threads, um synchronized que espera a rede
-    // (a chamada ao TMDB) prende a thread do sistema e pode travar o servidor inteiro.
+    // trava por filme: duas requisições simultâneas para o mesmo filme não podem importar em dobro
+    // (o tmdbId é único); filmes diferentes importam em paralelo. A importação roda e faz commit
+    // na sua própria transação.
     // filme novo não invalida o grafo: ele entra na próxima montagem (ver MovieGraphCache)
     public Long obterOuImportarId(Long tmdbId) {
-        importacao.lock();
-        try {
-            return tmdbImportService.obterOuImportar(tmdbId).getId();
-        } finally {
-            importacao.unlock();
-        }
+        return importacao.executar(tmdbId, () -> tmdbImportService.obterOuImportar(tmdbId).getId());
     }
 
     @Transactional(readOnly = true)
@@ -233,34 +227,27 @@ public class MovieService {
         Movie filme = movieRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Filme não encontrado. Id: " + id));
 
-        // a mais recente de cada pessoa (reassistidos não contam duas vezes)
-        Map<Long, Review> ultimaPorPessoa = new HashMap<>();
-        for (Review review : reviewRepository.findByMovieOrderByCreatedAtDesc(filme)) {
-            ultimaPorPessoa.merge(review.getUser().getId(), review, (atual, outra) ->
-                    maisRecente(outra, atual) ? outra : atual);
-        }
-
+        // o registro mais recente de cada pessoa (reassistidos não contam duas vezes), já agrupado
+        // pela nota no banco: só voltam umas dez linhas, e não todas as reviews do filme
         Map<String, Integer> distribuicao = new LinkedHashMap<>();
         for (double nota = 0.5; nota <= 5.0; nota += 0.5) distribuicao.put(String.valueOf(nota), 0);
+        int pessoas = 0;
         int comNota = 0;
         int curtidas = 0;
         double soma = 0;
-        for (Review review : ultimaPorPessoa.values()) {
-            if (review.isLiked()) curtidas++;
-            if (review.getRating() != null) {
-                comNota++;
-                soma += review.getRating();
-                distribuicao.merge(String.valueOf(review.getRating()), 1, Integer::sum);
+        for (Object[] linha : reviewRepository.contarNotasDoFilme(filme.getId())) {
+            int quantas = ((Number) linha[1]).intValue();
+            pessoas += quantas;
+            curtidas += linha[2] == null ? 0 : ((Number) linha[2]).intValue();
+            if (linha[0] != null) {
+                double nota = ((Number) linha[0]).doubleValue();
+                comNota += quantas;
+                soma += nota * quantas;
+                distribuicao.merge(String.valueOf(nota), quantas, Integer::sum);
             }
         }
         Double media = comNota == 0 ? null : Math.round(soma / comNota * 10) / 10.0;
-        return new MovieStatsDTO(media, comNota, ultimaPorPessoa.size(), curtidas, distribuicao);
-    }
-
-    private static boolean maisRecente(Review a, Review b) {
-        int porData = Comparator.nullsFirst(Comparator.<LocalDate>naturalOrder())
-                .compare(a.getWatchedOn(), b.getWatchedOn());
-        return porData != 0 ? porData > 0 : a.getCreatedAt().isAfter(b.getCreatedAt());
+        return new MovieStatsDTO(media, comNota, pessoas, curtidas, distribuicao);
     }
 
     // disponibilidade muda (entra e sai de catálogo), mas não de hora em hora

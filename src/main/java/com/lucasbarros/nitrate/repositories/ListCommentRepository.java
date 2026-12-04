@@ -26,4 +26,7 @@ public interface ListCommentRepository extends JpaRepository<ListComment, Long> 
     @Modifying
     @Query("delete from ListComment c where c.user = :user")
     void deleteAllByUser(@Param("user") User user);
+
+    // exportação dos dados (LGPD)
+    List<ListComment> findByUserOrderByCreatedAtDesc(User user);
 }

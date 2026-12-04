@@ -176,14 +176,15 @@ class ReviewCollaborationServiceTest {
     }
 
     @Test
-    void edicaoDoTextoOriginalChegaATodasAsCopias() {
+    void edicaoDoTextoOriginalNaoReescreveAsCopias() {
         ReviewCollaboration daBia = aceita(bia, true);
         ReviewCollaboration doCaio = aceita(caio, false);
         daAna.setText("Que filme! Vi de novo e mudei de ideia.");
         service.aoAtualizar(daAna);
-        assertEquals(daAna.getText(), daBia.getInviteeReview().getText());
+        // o texto copiado no aceite é da Bia: quem convidou não pode reescrever a review dela depois
+        assertEquals("Que filme!", daBia.getInviteeReview().getText());
+        assertFalse(daBia.isSharedText());
         assertEquals("Que filme!", doCaio.getInviteeReview().getText());
-        assertTrue(daBia.isSharedText());
     }
 
     @Test

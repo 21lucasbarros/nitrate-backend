@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.MovieBackdropsDTO;
 import com.lucasbarros.nitrate.dto.ProfileCoverRequestDTO;
 import com.lucasbarros.nitrate.dto.SeriesSearchResultDTO;
@@ -86,14 +87,14 @@ public class ProfileCoverService {
     @Transactional
     public UserProfileDTO salvar(User user, ProfileCoverRequestDTO dados) {
         if (dados.tmdbId() == null || dados.path() == null) {
-            throw new IllegalArgumentException("Escolha um filme e uma cena.");
+            throw new ValidacaoException("Escolha um filme e uma cena.");
         }
         MovieBackdropsDTO cenas = cenas(dados.tmdbId());
         // só aceita uma cena que é mesmo deste filme: o caminho nunca vem livre do cliente
         String caminho = cenas.backdrops().stream()
                 .filter(c -> Objects.equals(c, dados.path()))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Essa cena não é deste filme."));
+                .orElseThrow(() -> new ValidacaoException("Essa cena não é deste filme."));
 
         // o principal do token é uma cópia desanexada: atualiza a linha do banco
         User salvo = userRepository.findById(user.getId()).orElseThrow();

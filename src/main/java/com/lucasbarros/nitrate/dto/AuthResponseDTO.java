@@ -13,6 +13,11 @@ public class AuthResponseDTO {
         this.email = email;
     }
 
+    // o site recebe a sessão só no cookie HttpOnly: o token sai do corpo (fica null no JSON)
+    public AuthResponseDTO semToken() {
+        return new AuthResponseDTO(null, name, username, email);
+    }
+
     public String getToken() { return token; }
     public String getName() { return name; }
     public String getUsername() { return username; }

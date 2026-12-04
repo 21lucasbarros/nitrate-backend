@@ -20,6 +20,8 @@ import com.lucasbarros.nitrate.repositories.UserRepository;
 import com.lucasbarros.nitrate.repositories.WatchlistRepository;
 import com.lucasbarros.nitrate.security.AdminAccess;
 import com.lucasbarros.nitrate.services.exceptions.ResourceNotFoundException;
+import com.lucasbarros.nitrate.entities.EmailToken;
+import com.lucasbarros.nitrate.repositories.EmailTokenRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -48,6 +50,7 @@ public class UserService {
     @Autowired private SocialService socialService;
     @Autowired private BadgeService badgeService;
     @Autowired private AdminAccess adminAccess;
+    @Autowired private EmailTokenRepository emailTokenRepository;
 
     /** `quemVe`: usuário logado (ou nulo), para dizer se ele segue este perfil e se é seguido por ele */
     @Transactional(readOnly = true)
@@ -66,7 +69,7 @@ public class UserService {
     }
 
     private UserProfileDTO perfil(User user, Boolean seguidoPorQuemVe, Boolean segueQuemVe, Boolean admin, boolean proprio) {
-        return new UserProfileDTO(
+        UserProfileDTO dto = new UserProfileDTO(
                 user,
                 reviewRepository.countFilmesDistintos(user),
                 // reviews escritas de filmes e de séries
@@ -82,9 +85,19 @@ public class UserService {
                 admin,
                 proprio ? user.getEmail() : null)
                 .comSeries(seriesReviewRepository.countSeriesDistintas(user), seriesWatchlistRepository.countByUser(user));
+        if (proprio) {
+            String pendente = emailTokenRepository
+                    .findFirstByUserAndPurposeAndExpiresAtAfterOrderByCreatedAtDesc(user, EmailToken.Purpose.CHANGE, Instant.now())
+                    .map(EmailToken::getNewEmail)
+                    .orElse(null);
+            dto.comConta(user.isEmailVerified(), pendente);
+        }
+        return dto;
     }
 
     private static final int TAMANHO_MAX_PAGINA = 60;
+    // teto das listas públicas sem paginação (watchlist, seguidores, seguindo): as mais recentes
+    public static final int LISTA_PUBLICA_MAX = 1000;
 
     /** diário paginado, do que assistiu por último para trás; `comTexto` = só reviews escritas */
     @Transactional(readOnly = true)
@@ -247,7 +260,7 @@ public class UserService {
     public List<WatchlistItemDTO> watchlist(String username) {
         User user = buscarPorUsername(username);
         List<WatchlistItemDTO> dtos = new ArrayList<>();
-        for (WatchlistItem item : watchlistRepository.findByUserOrderByAddedAtDesc(user)) {
+        for (WatchlistItem item : watchlistRepository.findByUserOrderByAddedAtDesc(user, PageRequest.of(0, LISTA_PUBLICA_MAX))) {
             dtos.add(new WatchlistItemDTO(item));
         }
         return dtos;

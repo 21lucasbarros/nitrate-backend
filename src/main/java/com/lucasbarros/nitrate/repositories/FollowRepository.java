@@ -19,6 +19,9 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
     long countByFollowed(User followed);
     List<Follow> findByFollowerOrderByCreatedAtDesc(User follower);
     List<Follow> findByFollowedOrderByCreatedAtDesc(User followed);
+    // listas públicas de seguidores e seguindo, com teto
+    List<Follow> findByFollowerOrderByCreatedAtDesc(User follower, Pageable pageable);
+    List<Follow> findByFollowedOrderByCreatedAtDesc(User followed, Pageable pageable);
 
     // feed de atividade: quem eu ou quem eu sigo começamos a seguir
     @Query("select f from Follow f where (f.follower = :me or f.follower in " +

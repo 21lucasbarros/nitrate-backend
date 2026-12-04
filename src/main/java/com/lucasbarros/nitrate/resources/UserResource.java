@@ -18,6 +18,7 @@ import com.lucasbarros.nitrate.dto.ActivityDTO;
 import com.lucasbarros.nitrate.dto.ActivityPageDTO;
 import com.lucasbarros.nitrate.dto.MovieDTO;
 import com.lucasbarros.nitrate.dto.MovieListDTO;
+import com.lucasbarros.nitrate.dto.MessageDTO;
 import com.lucasbarros.nitrate.dto.MovieUserStateDTO;
 import com.lucasbarros.nitrate.dto.NotificationDTO;
 import com.lucasbarros.nitrate.dto.PageDTO;
@@ -32,7 +33,9 @@ import com.lucasbarros.nitrate.dto.UserProfileDTO;
 import com.lucasbarros.nitrate.dto.UserSummaryDTO;
 import com.lucasbarros.nitrate.dto.WatchlistItemDTO;
 import com.lucasbarros.nitrate.security.CustomUserDetails;
+import com.lucasbarros.nitrate.security.JwtAuthenticationFilter;
 import com.lucasbarros.nitrate.security.JwtService;
+import com.lucasbarros.nitrate.security.SessaoCookie;
 import com.lucasbarros.nitrate.services.AccountService;
 import com.lucasbarros.nitrate.services.AchievementService;
 import com.lucasbarros.nitrate.services.AvatarService;
@@ -47,9 +50,12 @@ import com.lucasbarros.nitrate.services.RetrospectiveService;
 import com.lucasbarros.nitrate.services.MovieActivityService;
 import com.lucasbarros.nitrate.services.SocialService;
 import com.lucasbarros.nitrate.services.UserService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -111,6 +117,9 @@ public class UserResource {
     @Autowired
     private JwtService jwtService;
 
+    @Autowired
+    private SessaoCookie sessaoCookie;
+
     @GetMapping("/me")
     public UserProfileDTO me(@AuthenticationPrincipal CustomUserDetails principal) {
         return userService.perfil(principal.getUser());
@@ -122,25 +131,38 @@ public class UserResource {
         return accountService.atualizarPerfil(principal.getUser(), request);
     }
 
-    /** devolve um token novo: os anteriores, inclusive o desta requisição, deixam de valer */
+    /**
+     * Devolve um token novo: os anteriores, inclusive o desta requisição, deixam de valer. Quem usa a
+     * sessão em cookie (o site) recebe o cookie novo; com X-Nitrate-Client: web, sem o token no corpo.
+     */
     @PutMapping("/me/password")
     public AuthResponseDTO trocarSenha(@AuthenticationPrincipal CustomUserDetails principal,
-                                       @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
-                                       @RequestBody PasswordChangeDTO request) {
-        return accountService.trocarSenha(principal.getUser(), request, lembrar(authorization));
+                                       @RequestBody PasswordChangeDTO request,
+                                       HttpServletRequest http, HttpServletResponse resposta) {
+        AuthResponseDTO sessao = accountService.trocarSenha(principal.getUser(), request, lembrar(http));
+        boolean web = SessaoCookie.clienteWeb(http);
+        if (web || JwtAuthenticationFilter.ORIGEM_COOKIE.equals(http.getAttribute(JwtAuthenticationFilter.ORIGEM))) {
+            resposta.addHeader(HttpHeaders.SET_COOKIE, sessaoCookie.criar(sessao.getToken()).toString());
+        }
+        return web ? sessao.semToken() : sessao;
     }
 
-    /** devolve um token novo: os anteriores, inclusive o desta requisição, deixam de valer */
+    /**
+     * Pede a troca do e-mail: o link vai para o endereço novo, e o e-mail da conta só muda quando
+     * ele for aberto (POST /auth/confirm-email-change). 202 também quando o endereço já tem conta.
+     */
     @PutMapping("/me/email")
-    public AuthResponseDTO trocarEmail(@AuthenticationPrincipal CustomUserDetails principal,
-                                       @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
-                                       @RequestBody EmailChangeDTO request) {
-        return accountService.trocarEmail(principal.getUser(), request, lembrar(authorization));
+    public ResponseEntity<MessageDTO> trocarEmail(@AuthenticationPrincipal CustomUserDetails principal,
+                                                  @RequestBody EmailChangeDTO request) {
+        accountService.trocarEmail(principal.getUser(), request);
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(new MessageDTO("Enviamos um link de confirmação para o novo endereço."));
     }
 
-    /** o token novo da troca de senha ou de e-mail dura o mesmo que o desta requisição */
-    private boolean lembrar(String authorization) {
-        return authorization.startsWith("Bearer ") && jwtService.lembrar(authorization.substring(7));
+    /** o token novo da troca de senha dura o mesmo que o desta requisição (do header ou do cookie) */
+    private boolean lembrar(HttpServletRequest http) {
+        String token = SessaoCookie.token(http);
+        return token != null && jwtService.lembrar(token);
     }
 
     // fundo do topo do perfil: uma cena de filme (as opções vêm de /movies/tmdb/{tmdbId}/backdrops)
@@ -329,12 +351,13 @@ public class UserResource {
         return ResponseEntity.noContent().build();
     }
 
-    // a URL leva a versão (?v=), então a resposta pode ficar em cache para sempre
+    // a URL leva a versão (?v=) e o @, então muda quando a foto ou o @ mudam. Mesmo assim o cache é
+    // curto: uma foto removida ou de uma conta excluída não pode continuar circulando por meses
     @GetMapping("/{username}/avatar")
     public ResponseEntity<byte[]> foto(@PathVariable String username) {
         return ResponseEntity.ok()
                 .contentType(MediaType.IMAGE_JPEG)
-                .cacheControl(CacheControl.maxAge(365, TimeUnit.DAYS).cachePublic().immutable())
+                .cacheControl(CacheControl.maxAge(1, TimeUnit.HOURS).cachePublic())
                 .header("X-Content-Type-Options", "nosniff")
                 .body(avatarService.imagem(username));
     }

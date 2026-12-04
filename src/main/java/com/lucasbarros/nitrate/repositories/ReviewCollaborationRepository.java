@@ -1,5 +1,10 @@
 package com.lucasbarros.nitrate.repositories;
 
+import java.util.Optional;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
+import com.lucasbarros.nitrate.entities.Review;
+import java.util.List;
 import com.lucasbarros.nitrate.entities.ReviewCollaboration;
 import com.lucasbarros.nitrate.entities.User;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -19,4 +24,17 @@ public interface ReviewCollaborationRepository extends JpaRepository<ReviewColla
     @Modifying
     @Query("delete from ReviewCollaboration c where c.author = :user or c.invitee = :user")
     void deleteAllInvolving(@Param("user") User user);
+
+    // exportação dos dados (LGPD): convites que a pessoa mandou ou recebeu
+    @Query("select c from ReviewCollaboration c where c.author = :user or c.invitee = :user order by c.createdAt desc")
+    List<ReviewCollaboration> findAllInvolving(@Param("user") User user);
+
+    // trava a linha da review (select ... for update) até o fim da transação: dois "assisti com"
+    // simultâneos na mesma review esperam um pelo outro, e o teto de pessoas é contado depois
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from Review r where r.id = :id")
+    Optional<Review> travarReview(@Param("id") Long id);
+
+    // teto de pessoas por review em conjunto, contado no banco (ver ReviewCollaborationService)
+    long countByAuthorReview(Review authorReview);
 }

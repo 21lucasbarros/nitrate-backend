@@ -33,6 +33,10 @@ public class UserProfileDTO {
     private Boolean admin;
     // e-mail da conta: só no próprio perfil (/users/me), para a tela de configurações; nulo nos outros
     private String email;
+    // só no próprio perfil (/users/me), nulos nos outros: se o e-mail da conta foi confirmado e o
+    // endereço novo de uma troca de e-mail que ainda espera a confirmação pelo link
+    private Boolean emailVerified;
+    private String pendingEmail;
     // fundo escolhido para o topo do perfil; nulo = o front usa a cena do primeiro favorito
     private Cover cover;
 
@@ -86,8 +90,16 @@ public class UserProfileDTO {
     public Boolean getAdmin() { return admin; }
     public String getEmail() { return email; }
     public Cover getCover() { return cover; }
+    public Boolean getEmailVerified() { return emailVerified; }
+    public String getPendingEmail() { return pendingEmail; }
     public long getSeriesCount() { return seriesCount; }
     public long getSeriesWatchlistCount() { return seriesWatchlistCount; }
+
+    public UserProfileDTO comConta(boolean emailVerified, String pendingEmail) {
+        this.emailVerified = emailVerified;
+        this.pendingEmail = pendingEmail;
+        return this;
+    }
 
     public UserProfileDTO comSeries(long seriesCount, long seriesWatchlistCount) {
         this.seriesCount = seriesCount;

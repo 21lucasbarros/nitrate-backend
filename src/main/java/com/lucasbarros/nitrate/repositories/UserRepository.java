@@ -19,7 +19,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findFirstByEmailIgnoreCase(String email);
     boolean existsByEmailIgnoreCase(String email);
     // nome de usuário guarda as maiúsculas para exibir, mas "Ana" e "ana" são o mesmo perfil
-    // (o SchemaAdjustments cria um índice único em lower(username))
+    // (a migration V2 cria um índice único em lower(username))
     Optional<User> findFirstByUsernameIgnoreCase(String username);
     boolean existsByUsernameIgnoreCase(String username);
 

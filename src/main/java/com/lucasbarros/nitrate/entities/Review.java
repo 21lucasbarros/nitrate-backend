@@ -29,7 +29,7 @@ public class Review implements Serializable {
     // de 0.5 a 5, em passos de 0.5. null = assistiu mas não deu nota
     private Double rating;
 
-    // TEXT: reviews importadas do Letterboxd passam de 10 mil caracteres (ver SchemaAdjustments)
+    // TEXT: reviews importadas do Letterboxd passam de 10 mil caracteres (ver a migration V2)
     @Column(columnDefinition = "text")
     private String text;
 

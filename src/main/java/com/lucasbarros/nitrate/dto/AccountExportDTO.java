@@ -21,7 +21,17 @@ public record AccountExportDTO(
         List<String> following,
         List<String> followers,
         List<SeriesDiaryEntry> seriesDiary,
-        List<SeriesWatchlistEntry> seriesWatchlist) {
+        List<SeriesWatchlistEntry> seriesWatchlist,
+        List<ListComment> listComments,
+        List<ListInteraction> listLikes,
+        List<ListInteraction> savedLists,
+        List<SeriesComment> seriesComments,
+        List<SeriesReviewLike> seriesReviewLikes,
+        List<Achievement> achievements,
+        List<Badge> badges,
+        Taste tasteProfile,
+        List<Film> dismissedRecommendations,
+        List<Collaboration> collaborations) {
 
     public record Show(String name, Integer firstAirYear, Long tmdbId) {}
 
@@ -32,7 +42,8 @@ public record AccountExportDTO(
     public record SeriesWatchlistEntry(Show series, Instant addedAt) {}
 
     public record Profile(String name, String username, String email, String bio,
-                          String twitter, String instagram, Instant createdAt) {}
+                          String twitter, String instagram, Instant createdAt,
+                          Instant termsAcceptedAt, boolean emailVerified, Instant lastSeenAt) {}
 
     public record Film(String title, Integer releaseYear, Long tmdbId) {}
 
@@ -50,5 +61,35 @@ public record AccountExportDTO(
     /** review de alguém que a pessoa curtiu */
     public record ReviewLike(Film film, String reviewAuthor, Instant likedAt) {}
 
-    public record FilmList(String name, String description, boolean isPublic, List<Film> films, Instant createdAt) {}
+    public record FilmList(String name, String description, boolean isPublic, List<Film> films, List<Show> series,
+                           Instant createdAt) {}
+
+    /** comentário que a pessoa fez numa lista (dela ou de alguém) */
+    public record ListComment(String list, String listOwner, String text, Instant createdAt) {}
+
+    /** lista de alguém que a pessoa curtiu ou salvou */
+    public record ListInteraction(String list, String listOwner, Instant at) {}
+
+    /** comentário que a pessoa fez no registro de série de alguém */
+    public record SeriesComment(Show series, String reviewAuthor, String text, Instant createdAt) {}
+
+    /** registro de série de alguém que a pessoa curtiu */
+    public record SeriesReviewLike(Show series, String reviewAuthor, Instant likedAt) {}
+
+    /** `subjectUsername` preenchido quando o assunto é uma conta do Nitrate; senão, uma pessoa do TMDB */
+    public record Achievement(String type, String personName, Long personTmdbId, String subjectUsername, int films,
+                              boolean hidden, Instant achievedAt) {}
+
+    public record Badge(String type, Instant awardedAt) {}
+
+    /** o quiz de gosto; nulo se a pessoa nunca respondeu */
+    public record Taste(List<String> genres, List<String> answers, List<String> eras, List<Long> seedMovieIds,
+                        Instant updatedAt) {}
+
+    /**
+     * review (ou registro de série) em conjunto. `role` = "author" (a pessoa convidou) ou "invitee"
+     * (foi convidada); `with` é o @ da outra pessoa; `kind` = "movie" ou "series".
+     */
+    public record Collaboration(String kind, String title, Long tmdbId, String role, String with, String status,
+                                boolean sharedText, Instant createdAt, Instant respondedAt) {}
 }

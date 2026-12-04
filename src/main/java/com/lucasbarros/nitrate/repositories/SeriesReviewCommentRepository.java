@@ -23,4 +23,7 @@ public interface SeriesReviewCommentRepository extends JpaRepository<SeriesRevie
     @Query("delete from SeriesReviewComment c where c.user = :user " +
             "or c.review in (select r from SeriesReview r where r.user = :user)")
     void deleteAllInvolving(@Param("user") User user);
+
+    // exportação dos dados (LGPD)
+    List<SeriesReviewComment> findByUserOrderByCreatedAtDesc(User user);
 }

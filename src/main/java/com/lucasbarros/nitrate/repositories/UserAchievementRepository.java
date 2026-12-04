@@ -19,4 +19,14 @@ public interface UserAchievementRepository extends JpaRepository<UserAchievement
     @Modifying
     @Query("delete from UserAchievement a where a.user = :user")
     void deleteAllByUser(@Param("user") User user);
+
+    // conquistas de maior fã que têm uma conta do Nitrate como assunto (o id dela fica em personTmdbId)
+    @Modifying
+    @Query("delete from UserAchievement a where a.subjectUsername is not null and a.personTmdbId = :userId")
+    void deleteAllComAssunto(@Param("userId") Long userId);
+
+    @Modifying
+    @Query("update UserAchievement a set a.subjectUsername = :username, a.subjectAvatar = :avatar " +
+            "where a.subjectUsername is not null and a.personTmdbId = :userId")
+    void atualizarAssunto(@Param("userId") Long userId, @Param("username") String username, @Param("avatar") String avatar);
 }

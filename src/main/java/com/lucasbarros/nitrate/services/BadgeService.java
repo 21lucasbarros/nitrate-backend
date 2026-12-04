@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.AdminBadgeAwardDTO;
 import com.lucasbarros.nitrate.dto.BadgeDTO;
 import com.lucasbarros.nitrate.dto.UserSummaryDTO;
@@ -82,7 +83,7 @@ public class BadgeService {
         try {
             return BadgeType.valueOf(Objects.requireNonNullElse(tipo, "").trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("Selo desconhecido: " + tipo);
+            throw new ValidacaoException("Selo desconhecido: " + tipo);
         }
     }
 
@@ -90,7 +91,7 @@ public class BadgeService {
         if (nota == null || nota.isBlank()) return null;
         String limpa = nota.strip();
         if (limpa.length() > NOTA_MAX) {
-            throw new IllegalArgumentException("A nota do selo pode ter até " + NOTA_MAX + " caracteres.");
+            throw new ValidacaoException("A nota do selo pode ter até " + NOTA_MAX + " caracteres.");
         }
         return limpa;
     }

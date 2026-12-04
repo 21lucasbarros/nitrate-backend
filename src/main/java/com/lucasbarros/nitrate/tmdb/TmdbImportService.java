@@ -3,6 +3,7 @@ package com.lucasbarros.nitrate.tmdb;
 import com.lucasbarros.nitrate.entities.*;
 import com.lucasbarros.nitrate.repositories.*;
 import com.lucasbarros.nitrate.services.MovieSlugService;
+import com.lucasbarros.nitrate.services.exceptions.ResourceNotFoundException;
 import com.lucasbarros.nitrate.tmdb.dto.*;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,8 +44,12 @@ public class TmdbImportService {
                 if (movieRepository.existsByTmdbId(resumo.getId())) {
                     continue;
                 }
-                importarFilme(resumo.getId());
-                totalImportado++;
+                try {
+                    importarFilme(resumo.getId());
+                    totalImportado++;
+                } catch (ResourceNotFoundException e) {
+                    // adulto: fica de fora, e a importação segue com os outros
+                }
             }
         }
         return totalImportado;
@@ -58,6 +63,9 @@ public class TmdbImportService {
 
     private Movie importarFilme(Long tmdbId) {
         TmdbMovieDetailDTO detalhe = tmdbClient.buscarDetalhesComCreditos(tmdbId);
+        // conteúdo adulto não entra no catálogo (as buscas já pedem include_adult=false, mas um id
+        // pode chegar direto por /movies/tmdb/{id}, pela importação do Letterboxd ou pelo grafo)
+        if (detalhe.isAdult()) throw new ResourceNotFoundException("Filme não encontrado no TMDB. Id: " + tmdbId);
 
         Director diretor = extrairDiretor(detalhe);
         Franchise franquia = extrairFranquia(detalhe);

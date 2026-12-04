@@ -5,6 +5,7 @@ import com.lucasbarros.nitrate.dto.PasswordChangeDTO;
 import com.lucasbarros.nitrate.dto.ProfileUpdateDTO;
 import com.lucasbarros.nitrate.entities.User;
 import com.lucasbarros.nitrate.repositories.PasswordResetTokenRepository;
+import com.lucasbarros.nitrate.repositories.UserAchievementRepository;
 import com.lucasbarros.nitrate.repositories.UserRepository;
 import com.lucasbarros.nitrate.security.JwtService;
 import com.lucasbarros.nitrate.security.RateLimiter;
@@ -43,6 +44,7 @@ class AccountServiceTest {
     @Mock private JwtService jwtService;
     @Mock private EmailService emailService;
     @Mock private UserService userService;
+    @Mock private UserAchievementRepository userAchievementRepository;
     @Spy private RateLimiter rateLimiter = new RateLimiter();
     @InjectMocks private AccountService accountService;
 

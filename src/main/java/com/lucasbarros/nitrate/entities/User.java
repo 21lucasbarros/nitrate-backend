@@ -2,6 +2,7 @@ package com.lucasbarros.nitrate.entities;
 
 import jakarta.persistence.*;
 import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.ColumnDefault;
 import java.io.Serializable;
 import java.time.Instant;
 import java.util.Objects;
@@ -49,6 +50,14 @@ public class User implements Serializable {
     // quando as sessões abertas foram encerradas (troca de senha, redefinição ou troca de e-mail);
     // tokens JWT emitidos antes disso deixam de valer (ver JwtService)
     private Instant sessionsRevokedAt;
+
+    // o e-mail foi confirmado pelo link enviado a ele (ou por uma redefinição de senha, que também
+    // prova a posse). Sem isso o login é recusado. Contas anteriores à confirmação contam como
+    // confirmadas: o default true só vale para as linhas que já existiam quando a coluna foi criada,
+    // porque toda conta nova é gravada com o valor do campo (false)
+    @ColumnDefault("true")
+    @Column(nullable = false)
+    private boolean emailVerified = false;
 
     // quando aceitou os Termos e a Política de Privacidade (com a idade mínima); nulo = conta anterior ao aceite
     private Instant termsAcceptedAt;
@@ -114,6 +123,9 @@ public class User implements Serializable {
 
     public Instant getSessionsRevokedAt() { return sessionsRevokedAt; }
     public void setSessionsRevokedAt(Instant sessionsRevokedAt) { this.sessionsRevokedAt = sessionsRevokedAt; }
+
+    public boolean isEmailVerified() { return emailVerified; }
+    public void setEmailVerified(boolean emailVerified) { this.emailVerified = emailVerified; }
 
     public Instant getTermsAcceptedAt() { return termsAcceptedAt; }
     public void setTermsAcceptedAt(Instant termsAcceptedAt) { this.termsAcceptedAt = termsAcceptedAt; }

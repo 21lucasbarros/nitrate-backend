@@ -38,4 +38,7 @@ public interface ListLikeRepository extends JpaRepository<ListLike, Long> {
     @Modifying
     @Query("delete from ListLike k where k.user = :user")
     void deleteAllByUser(@Param("user") User user);
+
+    // exportação dos dados (LGPD)
+    List<ListLike> findByUserOrderByCreatedAtDesc(User user);
 }

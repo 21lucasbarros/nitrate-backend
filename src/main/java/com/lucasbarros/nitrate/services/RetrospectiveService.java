@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.MovieDTO;
 import com.lucasbarros.nitrate.dto.RetrospectiveDTO;
 import com.lucasbarros.nitrate.dto.RetrospectiveDTO.Film;
@@ -155,7 +156,7 @@ public class RetrospectiveService {
         try {
             return YearMonth.parse(mes);
         } catch (DateTimeParseException | NullPointerException e) {
-            throw new IllegalArgumentException("Mês inválido, use o formato AAAA-MM (ex.: 2026-10)");
+            throw new ValidacaoException("Mês inválido, use o formato AAAA-MM (ex.: 2026-10)");
         }
     }
 

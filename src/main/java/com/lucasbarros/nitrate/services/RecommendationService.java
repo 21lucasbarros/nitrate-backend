@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.RecommendationRequestDTO;
 import com.lucasbarros.nitrate.dto.RecommendationResultDTO;
 import com.lucasbarros.nitrate.entities.DismissedRecommendation;
@@ -385,7 +386,7 @@ public class RecommendationService {
         // listas enormes fariam o motor percorrer o grafo a partir de cada item
         if (tamanho(request.getLikedMovieIds()) > PREFERENCIAS_MAX || tamanho(request.getFavoriteDirectors()) > PREFERENCIAS_MAX
                 || tamanho(request.getFavoriteActors()) > PREFERENCIAS_MAX) {
-            throw new IllegalArgumentException("Envie no máximo " + PREFERENCIAS_MAX + " itens em cada lista");
+            throw new ValidacaoException("Envie no máximo " + PREFERENCIAS_MAX + " itens em cada lista");
         }
         // o grafo vem do cache; os filmes curtidos precisam ser as mesmas instâncias que estão nele
         MovieGraph grafo = graphCache.obter();

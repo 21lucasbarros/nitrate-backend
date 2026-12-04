@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.SeasonDTO;
 import com.lucasbarros.nitrate.dto.SeriesDTO;
 import com.lucasbarros.nitrate.dto.SeriesReviewDTO;
@@ -46,7 +47,7 @@ public class SeriesDiaryService {
     @Transactional
     public SeriesReviewDTO criar(User user, SeriesReviewRequestDTO request) {
         if (request.seriesId() == null) {
-            throw new IllegalArgumentException("Informe a série (seriesId)");
+            throw new ValidacaoException("Informe a série (seriesId)");
         }
         SeriesReview review = registrar(user, seriesService.buscar(request.seriesId()), request);
         collaborationService.definirConvites(user, review, request.watchedWith());
@@ -107,7 +108,7 @@ public class SeriesDiaryService {
         boolean mudouOQue = !Objects.equals(request.seasonNumber(), review.getSeasonNumber())
                 || !Objects.equals(request.seasonNumber() == null ? null : request.episodeNumber(), review.getEpisodeNumber());
         if (emConjunto && mudouOQue) {
-            throw new IllegalArgumentException("Num registro em conjunto, o que vocês assistiram não muda: "
+            throw new ValidacaoException("Num registro em conjunto, o que vocês assistiram não muda: "
                     + "para trocar, alguém de vocês precisa apagar o próprio registro.");
         }
         aplicar(review, request);
@@ -133,9 +134,13 @@ public class SeriesDiaryService {
                 .orElseThrow(() -> new ResourceNotFoundException("Review não encontrada. Id: " + id));
     }
 
+    // a página da série mostra os mais recentes; mais que isso só pesaria na resposta
+    private static final int REGISTROS_DA_SERIE_MAX = 200;
+
     @Transactional(readOnly = true)
     public List<SeriesReviewDTO> daSerie(Long seriesId) {
-        return seriesReviewRepository.findBySeriesOrderByCreatedAtDesc(seriesService.buscar(seriesId)).stream()
+        return seriesReviewRepository.findBySeriesOrderByCreatedAtDesc(seriesService.buscar(seriesId),
+                        PageRequest.of(0, REGISTROS_DA_SERIE_MAX)).stream()
                 .map(SeriesReviewDTO::new)
                 .toList();
     }
@@ -168,7 +173,8 @@ public class SeriesDiaryService {
 
     @Transactional(readOnly = true)
     public List<SeriesUserStateDTO.WatchlistItem> watchlistDoUsuario(String username) {
-        return seriesWatchlistRepository.findByUserOrderByAddedAtDesc(buscarPorUsername(username)).stream()
+        return seriesWatchlistRepository.findByUserOrderByAddedAtDesc(buscarPorUsername(username),
+                        PageRequest.of(0, UserService.LISTA_PUBLICA_MAX)).stream()
                 .map(w -> new SeriesUserStateDTO.WatchlistItem(new SeriesDTO(w.getSeries()), w.getAddedAt()))
                 .toList();
     }
@@ -230,38 +236,38 @@ public class SeriesDiaryService {
     private void aplicar(SeriesReview review, SeriesReviewRequestDTO request) {
         Double nota = request.rating();
         if (nota != null && (nota < 0.5 || nota > 5 || nota * 2 != Math.floor(nota * 2))) {
-            throw new IllegalArgumentException("A nota deve ir de 0.5 a 5, em passos de 0.5");
+            throw new ValidacaoException("A nota deve ir de 0.5 a 5, em passos de 0.5");
         }
 
         Integer temporada = request.seasonNumber();
         Integer totalTemporadas = review.getSeries().getNumberOfSeasons();
         if (temporada != null && (temporada < 0 || (totalTemporadas != null && temporada > totalTemporadas))) {
-            throw new IllegalArgumentException("Temporada inválida: " + temporada);
+            throw new ValidacaoException("Temporada inválida: " + temporada);
         }
 
         Integer episodio = request.episodeNumber();
         if (episodio != null && temporada == null) {
-            throw new IllegalArgumentException("Informe a temporada do episódio (seasonNumber)");
+            throw new ValidacaoException("Informe a temporada do episódio (seasonNumber)");
         }
         if (episodio != null && episodio < 1) {
-            throw new IllegalArgumentException("Episódio inválido: " + episodio);
+            throw new ValidacaoException("Episódio inválido: " + episodio);
         }
         // como nos filmes: antes da estreia dá para registrar, escrever e curtir, mas não dar nota
         if (nota != null && !jaFoiAoAr(review.getSeries(), temporada, episodio)) {
             String oQue = episodio != null ? "Este episódio ainda não foi ao ar" : temporada != null
                     ? "Esta temporada ainda não estreou" : "Esta série ainda não estreou";
-            throw new IllegalArgumentException(oQue + ": a nota fica liberada a partir da estreia");
+            throw new ValidacaoException(oQue + ": a nota fica liberada a partir da estreia");
         }
 
         String texto = request.text() == null ? null : request.text().trim();
         if (texto != null && texto.isEmpty()) texto = null;
         if (texto != null && texto.length() > TEXTO_MAX) {
-            throw new IllegalArgumentException("A review pode ter no máximo " + TEXTO_MAX + " caracteres");
+            throw new ValidacaoException("A review pode ter no máximo " + TEXTO_MAX + " caracteres");
         }
 
         LocalDate assistidoEm = request.watchedOn() == null ? LocalDate.now() : request.watchedOn();
         if (assistidoEm.isAfter(LocalDate.now())) {
-            throw new IllegalArgumentException("A data em que assistiu não pode estar no futuro");
+            throw new ValidacaoException("A data em que assistiu não pode estar no futuro");
         }
 
         review.setSeasonNumber(temporada);

@@ -24,4 +24,7 @@ public interface DismissedRecommendationRepository extends JpaRepository<Dismiss
     @Modifying
     @Query("delete from DismissedRecommendation d where d.user = :user")
     void deleteAllByUser(@Param("user") User user);
+
+    // exportação dos dados (LGPD)
+    List<DismissedRecommendation> findByUserOrderByCreatedAtDesc(User user);
 }

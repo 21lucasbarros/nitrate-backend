@@ -20,7 +20,12 @@ public class TmdbClient {
     @Autowired
     private TmdbProperties properties;
 
+    @Autowired
+    private TmdbOrcamento orcamento;
+
+    // toda chamada passa por aqui: cada uma gasta uma ficha do orçamento por minuto (TmdbOrcamento)
     private RestClient restClient() {
+        orcamento.consumir();
         return RestClient.builder().baseUrl(properties.getBaseURL()).build();
     }
 

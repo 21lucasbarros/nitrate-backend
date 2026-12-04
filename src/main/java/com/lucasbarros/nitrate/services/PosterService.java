@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.PostersDTO;
 import com.lucasbarros.nitrate.entities.Movie;
 import com.lucasbarros.nitrate.entities.Series;
@@ -113,7 +114,7 @@ public class PosterService {
     }
 
     private static String conferir(PostersDTO posteres, String caminho, String erro) {
-        if (!posteres.posters().contains(caminho)) throw new IllegalArgumentException(erro);
+        if (!posteres.posters().contains(caminho)) throw new ValidacaoException(erro);
         return caminho;
     }
 }

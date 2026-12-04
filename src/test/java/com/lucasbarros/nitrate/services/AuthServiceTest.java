@@ -7,8 +7,8 @@ import com.lucasbarros.nitrate.entities.User;
 import com.lucasbarros.nitrate.repositories.RevokedTokenRepository;
 import com.lucasbarros.nitrate.repositories.UserRepository;
 import com.lucasbarros.nitrate.security.JwtService;
+import com.lucasbarros.nitrate.security.LoginsConhecidos;
 import com.lucasbarros.nitrate.security.RateLimiter;
-import com.lucasbarros.nitrate.services.exceptions.EmailJaCadastradoException;
 import com.lucasbarros.nitrate.services.exceptions.TooManyRequestsException;
 import io.jsonwebtoken.MalformedJwtException;
 import org.junit.jupiter.api.Test;
@@ -44,7 +44,10 @@ class AuthServiceTest {
     @Mock private JwtService jwtService;
     @Mock private AuthenticationManager authenticationManager;
     @Mock private RevokedTokenRepository revokedTokenRepository;
+    @Mock private EmailConfirmacaoService emailConfirmacaoService;
+    @Mock private AccountService accountService;
     @Spy private RateLimiter rateLimiter = new RateLimiter();
+    @Spy private LoginsConhecidos loginsConhecidos = new LoginsConhecidos();
     @InjectMocks private AuthService authService;
 
     private RegisterRequestDTO cadastro(String nome, String username, String email, String senha) {
@@ -82,19 +85,21 @@ class AuthServiceTest {
 
     @Test
     void emailEhGuardadoEmMinusculasEComparadoSemDiferenciar() {
-        when(userRepository.existsByEmailIgnoreCase("ana@x.com")).thenReturn(false);
-        when(userRepository.existsByUsernameIgnoreCase("Ana")).thenReturn(false);
+        when(userRepository.findFirstByUsernameIgnoreCase("Ana")).thenReturn(Optional.empty());
+        when(userRepository.findFirstByEmailIgnoreCase("ana@x.com")).thenReturn(Optional.empty());
         when(passwordEncoder.encode("senha-boa-123")).thenReturn("hash");
-        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
         authService.registrar(cadastro(" Ana ", "Ana", "  Ana@X.com ", "senha-boa-123"));
 
         ArgumentCaptor<User> salvo = ArgumentCaptor.forClass(User.class);
-        verify(userRepository).save(salvo.capture());
+        verify(userRepository).saveAndFlush(salvo.capture());
         assertEquals("ana@x.com", salvo.getValue().getEmail());
         assertEquals("Ana", salvo.getValue().getUsername()); // o @ guarda as maiúsculas
         assertEquals("Ana", salvo.getValue().getName());
         assertNotNull(salvo.getValue().getTermsAcceptedAt());
+        // quem só criou a conta ainda não está logado: recebe o link por e-mail
+        verify(emailConfirmacaoService).enviarConfirmacaoDeCadastro(salvo.getValue());
     }
 
     @Test
@@ -108,10 +113,19 @@ class AuthServiceTest {
     }
 
     @Test
-    void emailJaUsadoComOutraCaixaContaComoRepetido() {
-        when(userRepository.existsByEmailIgnoreCase("ana@x.com")).thenReturn(true);
-        assertThrows(EmailJaCadastradoException.class,
-                () -> authService.registrar(cadastro("Ana", "ana", "ANA@x.com", "senha-boa-123")));
+    void emailJaUsadoComOutraCaixaNaoRevelaNemCriaOutraConta() {
+        User dona = ana(); // conta antiga, criada antes da confirmação de e-mail: já verificada
+        dona.setEmailVerified(true);
+        dona.setCreatedAt(Instant.now().minusSeconds(3600));
+        when(userRepository.findFirstByUsernameIgnoreCase("ana")).thenReturn(Optional.empty());
+        when(userRepository.findFirstByEmailIgnoreCase("ana@x.com")).thenReturn(Optional.of(dona));
+        when(passwordEncoder.encode("senha-boa-123")).thenReturn("hash");
+
+        authService.registrar(cadastro("Ana", "ana", "ANA@x.com", "senha-boa-123"));
+
+        verify(userRepository, never()).saveAndFlush(any());
+        verify(emailConfirmacaoService, never()).enviarConfirmacaoDeCadastro(any());
+        verify(emailConfirmacaoService).avisarCadastroExistente("ana@x.com");
     }
 
     private LoginRequestDTO login(String login) {
@@ -162,7 +176,7 @@ class AuthServiceTest {
         Instant expira = Instant.now().plusSeconds(3600);
         when(jwtService.ler("abc")).thenReturn(new JwtService.Sessao(7L, "jti-1", Instant.now(), expira, false));
 
-        authService.sair("Bearer abc");
+        authService.sair("abc");
 
         ArgumentCaptor<RevokedToken> salvo = ArgumentCaptor.forClass(RevokedToken.class);
         verify(revokedTokenRepository).save(salvo.capture());
@@ -174,7 +188,8 @@ class AuthServiceTest {
     void logoutSemTokenOuComTokenInvalidoNaoFazNada() {
         when(jwtService.ler("lixo")).thenThrow(new MalformedJwtException("x"));
         authService.sair(null);
-        authService.sair("Bearer lixo");
+        authService.sair(" ");
+        authService.sair("lixo");
         verify(revokedTokenRepository, never()).save(any());
     }
 }

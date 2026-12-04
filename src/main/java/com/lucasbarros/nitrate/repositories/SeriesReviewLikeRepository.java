@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.repositories;
 
+import java.util.List;
 import com.lucasbarros.nitrate.entities.SeriesReview;
 import com.lucasbarros.nitrate.entities.SeriesReviewLike;
 import com.lucasbarros.nitrate.entities.User;
@@ -24,4 +25,7 @@ public interface SeriesReviewLikeRepository extends JpaRepository<SeriesReviewLi
     @Query("delete from SeriesReviewLike l where l.user = :user " +
             "or l.review in (select r from SeriesReview r where r.user = :user)")
     void deleteAllInvolving(@Param("user") User user);
+
+    // exportação dos dados (LGPD)
+    List<SeriesReviewLike> findByUserOrderByCreatedAtDesc(User user);
 }

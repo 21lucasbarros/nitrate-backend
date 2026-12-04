@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.ReviewCommentDTO;
 import com.lucasbarros.nitrate.dto.ReviewEngagementDTO;
 import com.lucasbarros.nitrate.entities.Review;
@@ -39,7 +40,7 @@ public class ReviewSocialService {
     public ReviewEngagementDTO curtir(User eu, Long reviewId) {
         Review review = buscarReview(reviewId);
         if (review.getUser().getId().equals(eu.getId())) {
-            throw new IllegalArgumentException("Você não pode curtir a sua própria review.");
+            throw new ValidacaoException("Você não pode curtir a sua própria review.");
         }
         if (!reviewLikeRepository.existsByReviewAndUser(review, eu)) {
             reviewLikeRepository.save(new ReviewLike(review, userRepository.getReferenceById(eu.getId())));
@@ -64,9 +65,9 @@ public class ReviewSocialService {
     @Transactional
     public ReviewCommentDTO comentar(User eu, Long reviewId, String texto) {
         String limpo = texto == null ? "" : texto.trim();
-        if (limpo.isEmpty()) throw new IllegalArgumentException("Escreva alguma coisa no comentário.");
+        if (limpo.isEmpty()) throw new ValidacaoException("Escreva alguma coisa no comentário.");
         if (limpo.length() > COMENTARIO_MAX) {
-            throw new IllegalArgumentException("O comentário pode ter até " + COMENTARIO_MAX + " caracteres.");
+            throw new ValidacaoException("O comentário pode ter até " + COMENTARIO_MAX + " caracteres.");
         }
         Review review = buscarReview(reviewId);
         ReviewComment comentario = new ReviewComment(review, userRepository.getReferenceById(eu.getId()), limpo);

@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.repositories;
 
+import org.springframework.data.domain.Pageable;
 import com.lucasbarros.nitrate.entities.Series;
 import com.lucasbarros.nitrate.entities.SeriesWatchlistItem;
 import com.lucasbarros.nitrate.entities.User;
@@ -13,6 +14,8 @@ import java.util.Optional;
 
 public interface SeriesWatchlistRepository extends JpaRepository<SeriesWatchlistItem, Long> {
     List<SeriesWatchlistItem> findByUserOrderByAddedAtDesc(User user);
+    // watchlist pública de séries do perfil, com teto
+    List<SeriesWatchlistItem> findByUserOrderByAddedAtDesc(User user, Pageable pageable);
     long countByUser(User user);
     Optional<SeriesWatchlistItem> findByUserAndSeries(User user, Series series);
     boolean existsByUserAndSeries(User user, Series series);

@@ -38,19 +38,32 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final Duration INTERVALO_VISTO = Duration.ofMinutes(5);
 
+    /**
+     * Atributo da requisição com de onde veio o token que autenticou: "cookie" (o site) ou "bearer"
+     * (o app ou sessões antigas do site). O CsrfSessaoFilter só confere as que vieram do cookie.
+     */
+    public static final String ORIGEM = JwtAuthenticationFilter.class.getName() + ".ORIGEM";
+    public static final String ORIGEM_COOKIE = "cookie";
+    public static final String ORIGEM_BEARER = "bearer";
+
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request,
                                     @NonNull HttpServletResponse response,
                                     @NonNull FilterChain filterChain) throws ServletException, IOException {
 
-        String authHeader = request.getHeader("Authorization");
+        // Authorization: Bearer tem prioridade; sem ele, o cookie de sessão do site
+        String token = SessaoCookie.tokenDoHeader(request);
+        String origem = ORIGEM_BEARER;
+        if (token == null) {
+            token = SessaoCookie.tokenDoCookie(request);
+            origem = ORIGEM_COOKIE;
+        }
 
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+        if (token == null) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        String token = authHeader.substring(7);
         JwtService.Sessao sessao;
         try {
             sessao = jwtService.ler(token);
@@ -70,6 +83,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
                 authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(authToken);
+                request.setAttribute(ORIGEM, origem);
                 marcarVisto(user);
             }
         }

@@ -1,5 +1,7 @@
 package com.lucasbarros.nitrate.resources.exceptions;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import java.io.Serializable;
 import java.time.Instant;
 
@@ -12,6 +14,9 @@ public class StandardError implements Serializable {
     private String error;
     private String message;
     private String path;
+    // código para o front decidir o que fazer (ex.: EMAIL_NOT_VERIFIED); fica fora do JSON quando nulo
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String code;
 
     public Instant getTimestamp() {
         return timestamp;
@@ -51,5 +56,13 @@ public class StandardError implements Serializable {
 
     public void setPath(String path) {
         this.path = path;
+    }
+
+    public String getCode() {
+        return code;
+    }
+
+    public void setCode(String code) {
+        this.code = code;
     }
 }

@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.ListCommentDTO;
 import com.lucasbarros.nitrate.dto.ListEngagementDTO;
 import com.lucasbarros.nitrate.dto.MovieListDTO;
@@ -104,9 +105,9 @@ public class ListSocialService {
     @Transactional
     public ListCommentDTO comentar(User eu, Long listId, String texto) {
         String limpo = texto == null ? "" : texto.trim();
-        if (limpo.isEmpty()) throw new IllegalArgumentException("Escreva alguma coisa no comentário.");
+        if (limpo.isEmpty()) throw new ValidacaoException("Escreva alguma coisa no comentário.");
         if (limpo.length() > COMENTARIO_MAX) {
-            throw new IllegalArgumentException("O comentário pode ter até " + COMENTARIO_MAX + " caracteres.");
+            throw new ValidacaoException("O comentário pode ter até " + COMENTARIO_MAX + " caracteres.");
         }
         MovieList lista = movieListService.buscarVisivel(listId, eu);
         ListComment comentario = new ListComment(lista, userRepository.getReferenceById(eu.getId()), limpo);
@@ -131,7 +132,7 @@ public class ListSocialService {
     private MovieList deOutraPessoa(User eu, Long listId, String acao) {
         MovieList lista = movieListService.buscarVisivel(listId, eu);
         if (lista.getUser().getId().equals(eu.getId())) {
-            throw new IllegalArgumentException("Você não pode " + acao + " a sua própria lista.");
+            throw new ValidacaoException("Você não pode " + acao + " a sua própria lista.");
         }
         return lista;
     }

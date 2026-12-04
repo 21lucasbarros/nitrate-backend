@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.FavoritePeopleDTO;
 import com.lucasbarros.nitrate.dto.FavoritePersonDTO;
 import com.lucasbarros.nitrate.entities.FavoritePerson;
@@ -54,7 +55,7 @@ public class FavoritePeopleService {
         // repetidos contam uma vez só
         List<Long> ids = new ArrayList<>(new LinkedHashSet<>(tmdbIds == null ? List.of() : tmdbIds));
         if (ids.size() > MAX_FAVORITOS) {
-            throw new IllegalArgumentException("Escolha no máximo " + MAX_FAVORITOS + " favoritos");
+            throw new ValidacaoException("Escolha no máximo " + MAX_FAVORITOS + " favoritos");
         }
 
         Map<Long, FavoritePerson> atuais = new HashMap<>();

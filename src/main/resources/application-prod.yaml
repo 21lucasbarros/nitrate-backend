@@ -13,6 +13,11 @@ spring:
     url: ${DATABASE_URL}          # ex.: jdbc:postgresql://HOST.neon.tech/neondb?sslmode=require
     username: ${DB_USER}
     password: ${DB_PASSWORD}
+    # pool explícito: com virtual threads, milhares de requisições podem pedir conexão ao mesmo
+    # tempo; o pool limita quantas vão ao banco, e quem espera demais recebe erro em vez de travar
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:10}
+      connection-timeout: 10000   # ms
 
   # foto de perfil: o front já manda reduzida, mas o app/celular pode enviar a original
   servlet:
@@ -20,9 +25,18 @@ spring:
       max-file-size: 5MB
       max-request-size: 6MB
 
+  # o schema é das migrations (src/main/resources/db/migration). O banco que já existia antes do
+  # Flyway é marcado como versão 1 (o V1__baseline.sql não roda nele) e recebe do V2 em diante
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1
+
   jpa:
     hibernate:
-      ddl-auto: update
+      # só confere se as entidades batem com o banco; quem muda o schema são as migrations.
+      # JPA_DDL_AUTO=none desliga a conferência numa emergência (ex.: diferença antiga no banco)
+      ddl-auto: ${JPA_DDL_AUTO:validate}
     show-sql: false
     open-in-view: false
     properties:
@@ -32,10 +46,22 @@ spring:
 
 server:
   port: ${PORT:8080}              # padrão 8080; dá para trocar por PORT
+  # o proxy do host termina o HTTPS: com isso o Spring sabe que a requisição original era https
+  # (X-Forwarded-Proto). O IP de quem chamou não sai daqui: o ClientIp lê o X-Forwarded-For com
+  # app.trusted-proxies. Por padrão o Tomcat consumiria o X-Forwarded-For (tirando dele as posições
+  # que conferiu e deixando só as que o cliente pode inventar); apontado para um header que nenhum
+  # proxy manda, ele trata só o protocolo e deixa o X-Forwarded-For intacto. Vazio não serve: o
+  # Spring Boot troca o vazio pelo X-Forwarded-For
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      remote-ip-header: X-Nitrate-Sem-Uso
 
 tmdb:
   api-key: ${TMDB_API_KEY}
   base-url: https://api.themoviedb.org/3
+  # chamadas ao TMDB por minuto, somando tudo; acima disso as rotas que dependem dele respondem 503
+  budget-per-minute: ${TMDB_BUDGET_PER_MINUTE:1500}
 
 jwt:
   secret: ${JWT_SECRET}           # mínimo de 32 caracteres (HMAC-SHA256)
@@ -43,18 +69,29 @@ jwt:
   remember-expiration-ms: ${JWT_REMEMBER_EXPIRATION_MS:2592000000}  # "Lembrar de mim": 30 dias
 
 cors:
-  allowed-origins: ${CORS_ALLOWED_ORIGINS}   # ex.: https://nitrate.com.br
+  allowed-origins: ${CORS_ALLOWED_ORIGINS}   # ex.: https://nitrate.com.br (exatas, sem curinga)
 
 admin:
   secret: ${CRON_SECRET}          # protege /admin/**; enviado pelas tarefas agendadas
   user-ids: ${ADMIN_USER_IDS:}    # ids das contas que abrem o painel de admin no site, separados por vírgula
 
-# e-mails (redefinição de senha) pelo Resend. EMAIL_FROM precisa ser de um domínio verificado
-# no Resend, ex.: "Nitrate <nao-responda@seudominio.com>"
+# e-mails (redefinição de senha, confirmação de e-mail) pelo Resend. EMAIL_FROM precisa ser de um
+# domínio verificado no Resend, ex.: "Nitrate <nao-responda@seudominio.com>". Sem a chave, a API não sobe
 resend:
   api-key: ${RESEND_API_KEY}
 email:
   from: ${EMAIL_FROM}
 
 app:
-  frontend-url: ${FRONTEND_URL}   # ex.: https://nitrate.com.br (vai no link do e-mail)
+  frontend-url: ${FRONTEND_URL}   # ex.: https://nitrate.com.br (vai nos links dos e-mails)
+  # quantos proxies na frente da API escrevem no X-Forwarded-For (o do Coolify: 1). 0 = ignora o header
+  trusted-proxies: ${TRUSTED_PROXIES:1}
+  # cookie da sessão do site (nitrate_session). Com o domínio "nitrate.com.br", o Next em
+  # nitrate.com.br também recebe o cookie da API em api.nitrate.com.br
+  cookie:
+    domain: ${COOKIE_DOMAIN:}
+    secure: ${COOKIE_SECURE:true}
+  # tarefas em segundo plano (grafo, conquistas): threads e tamanho da fila
+  async:
+    threads: ${ASYNC_THREADS:4}
+    queue: ${ASYNC_QUEUE:500}

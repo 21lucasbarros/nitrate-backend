@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.ListEngagementDTO;
 import com.lucasbarros.nitrate.dto.MovieListDTO;
 import com.lucasbarros.nitrate.dto.MovieListRequestDTO;
@@ -144,7 +145,7 @@ public class MovieListService implements ApplicationRunner {
         MovieList lista = buscarMinha(eu, id);
         if (!contem(lista, movieId)) {
             if (lista.getEntries().size() >= FILMES_MAX) {
-                throw new IllegalArgumentException("Uma lista pode ter até " + FILMES_MAX + " filmes.");
+                throw new ValidacaoException("Uma lista pode ter até " + FILMES_MAX + " filmes.");
             }
             int ultima = lista.getEntries().stream().mapToInt(MovieListEntry::getPosition).max().orElse(0);
             lista.getEntries().add(new MovieListEntry(lista, buscarFilme(movieId), ultima + 1));
@@ -245,13 +246,13 @@ public class MovieListService implements ApplicationRunner {
 
     private void preencher(MovieList lista, MovieListRequestDTO dados) {
         String nome = dados.name() == null ? "" : dados.name().trim();
-        if (nome.isEmpty()) throw new IllegalArgumentException("Dê um nome para a lista.");
-        if (nome.length() > NOME_MAX) throw new IllegalArgumentException("O nome pode ter até " + NOME_MAX + " caracteres.");
+        if (nome.isEmpty()) throw new ValidacaoException("Dê um nome para a lista.");
+        if (nome.length() > NOME_MAX) throw new ValidacaoException("O nome pode ter até " + NOME_MAX + " caracteres.");
 
         String descricao = dados.description() == null ? null : dados.description().trim();
         if (descricao != null && descricao.isEmpty()) descricao = null;
         if (descricao != null && descricao.length() > DESCRICAO_MAX) {
-            throw new IllegalArgumentException("A descrição pode ter até " + DESCRICAO_MAX + " caracteres.");
+            throw new ValidacaoException("A descrição pode ter até " + DESCRICAO_MAX + " caracteres.");
         }
 
         boolean renomeada = !nome.equals(lista.getName());
@@ -281,7 +282,7 @@ public class MovieListService implements ApplicationRunner {
             lista.getEntries().stream().filter(MovieListEntry::isSeries).forEach(e -> chaves.add(e.chave()));
         }
         if (chaves.size() > FILMES_MAX) {
-            throw new IllegalArgumentException("Uma lista pode ter até " + FILMES_MAX + " títulos.");
+            throw new ValidacaoException("Uma lista pode ter até " + FILMES_MAX + " títulos.");
         }
         // quem continua na lista mantém a data em que entrou (a atividade do filme usa)
         Map<String, Instant> entradas = new HashMap<>();

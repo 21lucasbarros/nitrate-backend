@@ -141,11 +141,13 @@ class SeriesReviewCollaborationServiceTest {
     }
 
     @Test
-    void edicaoDoTextoOriginalChegaACopia() {
+    void edicaoDoTextoOriginalNaoReescreveACopia() {
         SeriesReviewCollaboration daBia = aceita(bia, true);
         daAna.setText("Mudei de ideia.");
         service.aoAtualizar(daAna);
-        assertEquals("Mudei de ideia.", daBia.getInviteeReview().getText());
+        // o texto copiado no aceite é da Bia: quem convidou não pode reescrever a review dela depois
+        assertEquals("Que temporada!", daBia.getInviteeReview().getText());
+        assertFalse(daBia.isSharedText());
     }
 
     @Test

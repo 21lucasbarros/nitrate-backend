@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.entities.User;
 import com.lucasbarros.nitrate.repositories.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,7 +16,7 @@ import java.util.Optional;
 /**
  * A conta de sistema "nitrate", dona das listas oficiais (as que o admin cria "como o Nitrate").
  * Criada na primeira vez que o admin mexe nas listas; ninguém entra nela (senha aleatória que não
- * é guardada em lugar nenhum), e o @ é reservado no cadastro (AuthService).
+ * é guardada em lugar nenhum, login e redefinição de senha recusados), e o @ é reservado no cadastro (AuthService).
  */
 @Service
 public class NitrateAccountService {
@@ -40,12 +41,13 @@ public class NitrateAccountService {
         if (comOArroba.isPresent()) {
             // alguém já tinha o @ antes de ele ser reservado: não usa a conta da pessoa como a do Nitrate
             if (!ehConta(comOArroba.get())) {
-                throw new IllegalArgumentException("O @" + USERNAME + " pertence a outra conta; renomeie-a antes de criar listas oficiais.");
+                throw new ValidacaoException("O @" + USERNAME + " pertence a outra conta; renomeie-a antes de criar listas oficiais.");
             }
             return comOArroba.get();
         }
         User user = new User(NOME, USERNAME, EMAIL, passwordEncoder.encode(senhaAleatoria()));
         user.setTermsAcceptedAt(Instant.now());
+        user.setEmailVerified(true); // o endereço é nosso; de qualquer forma, o login dela é recusado
         return userRepository.save(user);
     }
 

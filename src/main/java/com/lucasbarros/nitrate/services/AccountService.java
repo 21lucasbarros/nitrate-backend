@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.AccountExportDTO;
 import com.lucasbarros.nitrate.dto.AuthResponseDTO;
 import com.lucasbarros.nitrate.dto.EmailChangeDTO;
@@ -11,7 +12,13 @@ import com.lucasbarros.nitrate.entities.Follow;
 import com.lucasbarros.nitrate.entities.Movie;
 import com.lucasbarros.nitrate.entities.Series;
 import com.lucasbarros.nitrate.entities.User;
+import com.lucasbarros.nitrate.entities.MovieListEntry;
+import com.lucasbarros.nitrate.entities.TasteProfile;
 import com.lucasbarros.nitrate.repositories.DismissedRecommendationRepository;
+import com.lucasbarros.nitrate.repositories.EmailTokenRepository;
+import com.lucasbarros.nitrate.repositories.ListCommentRepository;
+import com.lucasbarros.nitrate.repositories.ListLikeRepository;
+import com.lucasbarros.nitrate.repositories.ListSaveRepository;
 import com.lucasbarros.nitrate.repositories.FavoriteFilmRepository;
 import com.lucasbarros.nitrate.repositories.FavoritePersonRepository;
 import com.lucasbarros.nitrate.repositories.FollowRepository;
@@ -35,7 +42,6 @@ import com.lucasbarros.nitrate.repositories.UserRepository;
 import com.lucasbarros.nitrate.repositories.WatchlistRepository;
 import com.lucasbarros.nitrate.security.JwtService;
 import com.lucasbarros.nitrate.security.RateLimiter;
-import com.lucasbarros.nitrate.services.exceptions.EmailJaCadastradoException;
 import com.lucasbarros.nitrate.services.exceptions.ForbiddenException;
 import com.lucasbarros.nitrate.services.exceptions.TooManyRequestsException;
 import com.lucasbarros.nitrate.services.exceptions.UsernameJaCadastradoException;
@@ -43,10 +49,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.util.HtmlUtils;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -92,6 +98,11 @@ public class AccountService {
     @Autowired private ReviewLikeRepository reviewLikeRepository;
     @Autowired private ReviewCommentRepository reviewCommentRepository;
     @Autowired private PasswordResetTokenRepository passwordResetTokenRepository;
+    @Autowired private EmailTokenRepository emailTokenRepository;
+    @Autowired private ListCommentRepository listCommentRepository;
+    @Autowired private ListLikeRepository listLikeRepository;
+    @Autowired private ListSaveRepository listSaveRepository;
+    @Autowired private EmailConfirmacaoService emailConfirmacaoService;
     @Autowired private MovieListService movieListService;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private JwtService jwtService;
@@ -102,21 +113,21 @@ public class AccountService {
     @Transactional
     public UserProfileDTO atualizarPerfil(User user, ProfileUpdateDTO dados) {
         String nome = dados.name() == null ? "" : dados.name().trim();
-        if (nome.isEmpty()) throw new IllegalArgumentException("O nome não pode ficar vazio.");
-        if (nome.length() > NOME_MAX) throw new IllegalArgumentException("O nome pode ter até " + NOME_MAX + " caracteres.");
+        if (nome.isEmpty()) throw new ValidacaoException("O nome não pode ficar vazio.");
+        if (nome.length() > NOME_MAX) throw new ValidacaoException("O nome pode ter até " + NOME_MAX + " caracteres.");
 
         String bio = vazioParaNulo(dados.bio());
         if (bio != null && bio.length() > BIO_MAX) {
-            throw new IllegalArgumentException("A bio pode ter até " + BIO_MAX + " caracteres.");
+            throw new ValidacaoException("A bio pode ter até " + BIO_MAX + " caracteres.");
         }
 
         String twitter = arroba(dados.twitter(), PREFIXO_TWITTER);
         if (twitter != null && !TWITTER.matcher(twitter).matches()) {
-            throw new IllegalArgumentException("Usuário do X/Twitter inválido: use até 15 letras, números ou _.");
+            throw new ValidacaoException("Usuário do X/Twitter inválido: use até 15 letras, números ou _.");
         }
         String instagram = arroba(dados.instagram(), PREFIXO_INSTAGRAM);
         if (instagram != null && !INSTAGRAM.matcher(instagram).matches()) {
-            throw new IllegalArgumentException("Usuário do Instagram inválido: use até 30 letras, números, . ou _.");
+            throw new ValidacaoException("Usuário do Instagram inválido: use até 30 letras, números, . ou _.");
         }
 
         // o principal do token é uma cópia desanexada: atualiza a linha do banco
@@ -133,6 +144,8 @@ public class AccountService {
                     throw new UsernameJaCadastradoException(username);
                 }
                 salvo.setUsername(username);
+                // conquistas de maior fã que têm esta conta como assunto guardam o @ e a foto
+                userAchievementRepository.atualizarAssunto(salvo.getId(), username, salvo.getAvatarPath());
             }
         }
 
@@ -158,7 +171,7 @@ public class AccountService {
         }
         AuthService.validarSenha(dados.newPassword());
         if (passwordEncoder.matches(dados.newPassword(), salvo.getPasswordHash())) {
-            throw new IllegalArgumentException("A nova senha precisa ser diferente da atual.");
+            throw new ValidacaoException("A nova senha precisa ser diferente da atual.");
         }
 
         salvo.setPasswordHash(passwordEncoder.encode(dados.newPassword()));
@@ -169,19 +182,20 @@ public class AccountService {
         passwordResetTokenRepository.deleteAllByUser(salvo); // um link de redefinição pendente não vale mais
 
         emailService.enviarEmSegundoPlano(salvo.getEmail(), "Sua senha do Nitrate foi alterada",
-                avisoSenhaAlteradaHtml(salvo.getName()), avisoSenhaAlteradaTexto(salvo.getName()));
+                avisoSenhaAlteradaHtml(), avisoSenhaAlteradaTexto());
 
         String token = jwtService.gerarToken(salvo, lembrar);
         return new AuthResponseDTO(token, salvo.getName(), salvo.getUsername(), salvo.getEmail());
     }
 
     /**
-     * Troca o e-mail sabendo a senha. Encerra as sessões abertas nos outros aparelhos e devolve um token novo para este continuar conectado. O e-mail antigo
-     * recebe um aviso, a chance de recuperar a conta se não foi a própria pessoa. O token novo tem a
-     * mesma duração do atual (`lembrar`).
+     * Pede a troca do e-mail sabendo a senha. O endereço novo só passa a valer quando o link mandado
+     * a ele for aberto (EmailConfirmacaoService.confirmarTroca), e o atual recebe um aviso. Um
+     * endereço que já tem conta recebe a mesma resposta, sem nada acontecer: quem pede não descobre
+     * quem está cadastrado.
      */
     @Transactional
-    public AuthResponseDTO trocarEmail(User user, EmailChangeDTO dados, boolean lembrar) {
+    public void trocarEmail(User user, EmailChangeDTO dados) {
         if (!rateLimiter.tentar("troca-email:" + user.getId(), TROCAS_EMAIL_MAX, JANELA_TROCAS_EMAIL)) {
             throw new TooManyRequestsException("Muitas tentativas de trocar o e-mail. Espere alguns minutos e tente de novo.");
         }
@@ -192,59 +206,25 @@ public class AccountService {
         String email = dados.email() == null ? "" : dados.email().trim().toLowerCase(Locale.ROOT);
         AuthService.validarEmail(email);
         if (email.equalsIgnoreCase(salvo.getEmail())) {
-            throw new IllegalArgumentException("Esse já é o e-mail da sua conta.");
+            throw new ValidacaoException("Esse já é o e-mail da sua conta.");
         }
-        // o e-mail da conta das listas oficiais fica reservado, mesmo antes de ela existir
-        if (userRepository.existsByEmailIgnoreCase(email) || email.equals(NitrateAccountService.EMAIL)) {
-            throw new EmailJaCadastradoException(email);
-        }
+        // em uso (confirmado ou não) ou o da conta das listas oficiais: a mesma resposta, sem fazer nada
+        if (email.equals(NitrateAccountService.EMAIL) || userRepository.existsByEmailIgnoreCase(email)) return;
 
-        String antigo = salvo.getEmail();
-        salvo.setEmail(email);
-        salvo.setSessionsRevokedAt(Instant.now());
-        userRepository.save(salvo);
-        passwordResetTokenRepository.deleteAllByUser(salvo); // um link de redefinição enviado ao e-mail antigo não vale mais
-
-        emailService.enviarEmSegundoPlano(antigo, "O e-mail da sua conta no Nitrate foi alterado",
-                avisoEmailAlteradoHtml(salvo.getName(), email), avisoEmailAlteradoTexto(salvo.getName(), email));
-
-        String token = jwtService.gerarToken(salvo, lembrar);
-        return new AuthResponseDTO(token, salvo.getName(), salvo.getUsername(), salvo.getEmail());
-    }
-
-    private static String avisoEmailAlteradoTexto(String nome, String novo) {
-        return "Olá, " + nome + "!\n\n"
-                + "O e-mail da sua conta no Nitrate acabou de ser trocado para " + novo + ", e as sessões abertas em outros aparelhos foram encerradas.\n\n"
-                + "Se não foi você, fale com a gente o quanto antes para recuperarmos a sua conta.";
-    }
-
-    private static String avisoEmailAlteradoHtml(String nome, String novo) {
-        return """
-                <div style="font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 32px 24px; color: #1a1b1e;">
-                  <p style="font-size: 20px; font-weight: 700; letter-spacing: -0.5px; text-transform: uppercase; margin: 0 0 24px;">Nitrate<span style="color: #FF7A33;">.</span></p>
-                  <p style="font-size: 16px; line-height: 1.6;">Olá, %s!</p>
-                  <p style="font-size: 16px; line-height: 1.6;">O e-mail da sua conta acabou de ser trocado para <strong>%s</strong>, e as sessões abertas em outros aparelhos foram encerradas.</p>
-                  <p style="font-size: 14px; line-height: 1.6; color: #6b6f76;">Se não foi você, fale com a gente o quanto antes para recuperarmos a sua conta.</p>
-                </div>
-                """.formatted(HtmlUtils.htmlEscape(nome), HtmlUtils.htmlEscape(novo));
+        emailConfirmacaoService.solicitarTroca(salvo, email);
     }
 
     // se não foi a própria pessoa, o aviso é a chance de ela perceber e recuperar a conta
-    private static String avisoSenhaAlteradaTexto(String nome) {
-        return "Olá, " + nome + "!\n\n"
+    private static String avisoSenhaAlteradaTexto() {
+        return "Olá!\n\n"
                 + "A senha da sua conta no Nitrate acabou de ser alterada, e as sessões abertas em outros aparelhos foram encerradas.\n\n"
                 + "Se não foi você, use \"Esqueci minha senha\" na tela de login para criar uma nova senha agora.";
     }
 
-    private static String avisoSenhaAlteradaHtml(String nome) {
-        return """
-                <div style="font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 32px 24px; color: #1a1b1e;">
-                  <p style="font-size: 20px; font-weight: 700; letter-spacing: -0.5px; text-transform: uppercase; margin: 0 0 24px;">Nitrate<span style="color: #FF7A33;">.</span></p>
-                  <p style="font-size: 16px; line-height: 1.6;">Olá, %s!</p>
-                  <p style="font-size: 16px; line-height: 1.6;">A senha da sua conta acabou de ser alterada, e as sessões abertas em outros aparelhos foram encerradas.</p>
-                  <p style="font-size: 14px; line-height: 1.6; color: #6b6f76;">Se não foi você, use <strong>Esqueci minha senha</strong> na tela de login para criar uma nova senha agora.</p>
-                </div>
-                """.formatted(HtmlUtils.htmlEscape(nome));
+    private static String avisoSenhaAlteradaHtml() {
+        return EmailModelos.html(new String[]{
+                "A senha da sua conta acabou de ser alterada, e as sessões abertas em outros aparelhos foram encerradas."
+        }, null, null, "Se não foi você, use <strong>Esqueci minha senha</strong> na tela de login para criar uma nova senha agora.");
     }
 
     /**
@@ -257,6 +237,15 @@ public class AccountService {
         if (senha == null || !passwordEncoder.matches(senha, salvo.getPasswordHash())) {
             throw new ForbiddenException("Senha incorreta.");
         }
+        apagarDados(salvo);
+    }
+
+    /**
+     * Apaga a conta e tudo ligado a ela, sem conferir a senha: a exclusão pedida pela própria pessoa
+     * (acima) e o cadastro que nunca confirmou o e-mail, substituído por um novo (AuthService).
+     */
+    @Transactional
+    public void apagarDados(User salvo) {
         notificationRepository.deleteAllByUser(salvo);
         // antes das reviews: as reviews em conjunto ligam as reviews dela às de outras pessoas
         reviewCollaborationRepository.desligarReviewsDe(salvo);
@@ -264,6 +253,7 @@ public class AccountService {
         seriesReviewCollaborationRepository.desligarReviewsDe(salvo);
         seriesReviewCollaborationRepository.deleteAllInvolving(salvo);
         passwordResetTokenRepository.deleteAllByUser(salvo);
+        emailTokenRepository.deleteAllByUser(salvo);
         movieListService.excluirTodas(salvo);
         // antes das reviews: curtidas e comentários apontam para elas
         reviewLikeRepository.deleteAllInvolving(salvo);
@@ -281,6 +271,8 @@ public class AccountService {
         followRepository.deleteAllInvolving(salvo);
         userBadgeRepository.deleteAllByUser(salvo);
         userAchievementRepository.deleteAllByUser(salvo);
+        // e as de outras pessoas que tinham esta conta como assunto (maior fã de @fulano)
+        userAchievementRepository.deleteAllComAssunto(salvo.getId());
         tasteProfileRepository.findById(salvo.getId()).ifPresent(tasteProfileRepository::delete);
         userAvatarRepository.findById(salvo.getId()).ifPresent(userAvatarRepository::delete);
         userRepository.delete(salvo);
@@ -292,7 +284,8 @@ public class AccountService {
         return new AccountExportDTO(
                 Instant.now(),
                 new AccountExportDTO.Profile(u.getName(), u.getUsername(), u.getEmail(), u.getBio(),
-                        u.getTwitter(), u.getInstagram(), u.getCreatedAt()),
+                        u.getTwitter(), u.getInstagram(), u.getCreatedAt(), u.getTermsAcceptedAt(), u.isEmailVerified(),
+                        u.getLastSeenAt()),
                 reviewRepository.findByUserOrderByCreatedAtDesc(u).stream()
                         .map(r -> new AccountExportDTO.DiaryEntry(filme(r.getMovie()), r.getWatchedOn(), r.getRating(),
                                 r.isLiked(), r.isRewatch(), r.getText(), r.isSpoiler(), r.getCreatedAt()))
@@ -309,7 +302,9 @@ public class AccountService {
                         .toList(),
                 movieListRepository.findByUserOrderByUpdatedAtDesc(u).stream()
                         .map(l -> new AccountExportDTO.FilmList(l.getName(), l.getDescription(), l.isPublicList(),
-                                l.getEntries().stream().filter(e -> !e.isSeries()).map(e -> filme(e.getMovie())).toList(), l.getCreatedAt()))
+                                l.getEntries().stream().filter(e -> !e.isSeries()).map(e -> filme(e.getMovie())).toList(),
+                                l.getEntries().stream().filter(MovieListEntry::isSeries).map(e -> serie(e.getSeries())).toList(),
+                                l.getCreatedAt()))
                         .toList(),
                 reviewCommentRepository.findByUserOrderByCreatedAtDesc(u).stream()
                         .map(c -> new AccountExportDTO.Comment(filme(c.getReview().getMovie()),
@@ -327,7 +322,64 @@ public class AccountService {
                         .toList(),
                 seriesWatchlistRepository.findByUserOrderByAddedAtDesc(u).stream()
                         .map(w -> new AccountExportDTO.SeriesWatchlistEntry(serie(w.getSeries()), w.getAddedAt()))
-                        .toList());
+                        .toList(),
+                listCommentRepository.findByUserOrderByCreatedAtDesc(u).stream()
+                        .map(c -> new AccountExportDTO.ListComment(c.getList().getName(), c.getList().getUser().getUsername(),
+                                c.getText(), c.getCreatedAt()))
+                        .toList(),
+                listLikeRepository.findByUserOrderByCreatedAtDesc(u).stream()
+                        .map(k -> new AccountExportDTO.ListInteraction(k.getList().getName(), k.getList().getUser().getUsername(),
+                                k.getCreatedAt()))
+                        .toList(),
+                listSaveRepository.findByUserOrderByCreatedAtDescIdDesc(u).stream()
+                        .map(k -> new AccountExportDTO.ListInteraction(k.getList().getName(), k.getList().getUser().getUsername(),
+                                k.getCreatedAt()))
+                        .toList(),
+                seriesReviewCommentRepository.findByUserOrderByCreatedAtDesc(u).stream()
+                        .map(c -> new AccountExportDTO.SeriesComment(serie(c.getReview().getSeries()),
+                                c.getReview().getUser().getUsername(), c.getText(), c.getCreatedAt()))
+                        .toList(),
+                seriesReviewLikeRepository.findByUserOrderByCreatedAtDesc(u).stream()
+                        .map(l -> new AccountExportDTO.SeriesReviewLike(serie(l.getReview().getSeries()),
+                                l.getReview().getUser().getUsername(), l.getCreatedAt()))
+                        .toList(),
+                userAchievementRepository.findByUserOrderByAchievedAtDesc(u).stream()
+                        .map(a -> new AccountExportDTO.Achievement(a.getType(), a.getPersonName(), a.getPersonTmdbId(),
+                                a.getSubjectUsername(), a.getFilms(), a.isHidden(), a.getAchievedAt()))
+                        .toList(),
+                userBadgeRepository.findByUser(u).stream()
+                        .map(b -> new AccountExportDTO.Badge(String.valueOf(b.getType()), b.getAwardedAt()))
+                        .toList(),
+                tasteProfileRepository.findById(u.getId()).map(AccountService::gosto).orElse(null),
+                dismissedRecommendationRepository.findByUserOrderByCreatedAtDesc(u).stream()
+                        .map(d -> filme(d.getMovie()))
+                        .toList(),
+                colaboracoes(u));
+    }
+
+    private static AccountExportDTO.Taste gosto(TasteProfile t) {
+        return new AccountExportDTO.Taste(List.copyOf(t.getGenres()), List.copyOf(t.getAnswers()), List.copyOf(t.getEras()),
+                List.copyOf(t.getSeedMovieIds()), t.getUpdatedAt());
+    }
+
+    /** reviews e registros de séries em conjunto em que a pessoa convidou ou foi convidada */
+    private List<AccountExportDTO.Collaboration> colaboracoes(User u) {
+        List<AccountExportDTO.Collaboration> todas = new ArrayList<>();
+        reviewCollaborationRepository.findAllInvolving(u).forEach(c -> {
+            boolean convidou = c.getAuthor().getId().equals(u.getId());
+            Movie filme = c.getAuthorReview().getMovie();
+            todas.add(new AccountExportDTO.Collaboration("movie", filme.getTitle(), filme.getTmdbId(),
+                    convidou ? "author" : "invitee", (convidou ? c.getInvitee() : c.getAuthor()).getUsername(),
+                    c.getStatus().name(), c.isSharedText(), c.getCreatedAt(), c.getRespondedAt()));
+        });
+        seriesReviewCollaborationRepository.findAllInvolving(u).forEach(c -> {
+            boolean convidou = c.getAuthor().getId().equals(u.getId());
+            Series serie = c.getAuthorReview().getSeries();
+            todas.add(new AccountExportDTO.Collaboration("series", serie.getName(), serie.getTmdbId(),
+                    convidou ? "author" : "invitee", (convidou ? c.getInvitee() : c.getAuthor()).getUsername(),
+                    c.getStatus().name(), c.isSharedText(), c.getCreatedAt(), c.getRespondedAt()));
+        });
+        return todas;
     }
 
     private static AccountExportDTO.Film filme(Movie m) {

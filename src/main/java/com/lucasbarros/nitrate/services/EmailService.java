@@ -6,11 +6,14 @@ import com.resend.services.emails.model.CreateEmailOptions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
 /**
- * Envio de e-mails pelo Resend. Sem RESEND_API_KEY (desenvolvimento local), o e-mail não sai:
- * o conteúdo vai para o log, para dar para testar o fluxo copiando o link de lá.
+ * Envio de e-mails pelo Resend. Sem RESEND_API_KEY (desenvolvimento local), o e-mail não sai e
+ * só o assunto vai para o log: o corpo tem links de uso único (redefinir a senha, confirmar o
+ * e-mail) e o destinatário é dado pessoal, então nenhum dos dois é registrado. No perfil prod, a
+ * API nem sobe sem a chave.
  */
 @Service
 public class EmailService {
@@ -21,8 +24,13 @@ public class EmailService {
     private final String remetente;
 
     public EmailService(@Value("${resend.api-key:}") String apiKey,
-                        @Value("${email.from:Nitrate <onboarding@resend.dev>}") String remetente) {
-        this.resend = apiKey == null || apiKey.isBlank() ? null : new Resend(apiKey);
+                        @Value("${email.from:Nitrate <onboarding@resend.dev>}") String remetente,
+                        Environment environment) {
+        boolean semChave = apiKey == null || apiKey.isBlank();
+        if (semChave && environment.matchesProfiles("prod")) {
+            throw new IllegalStateException("RESEND_API_KEY é obrigatória no perfil prod");
+        }
+        this.resend = semChave ? null : new Resend(apiKey);
         this.remetente = remetente;
     }
 
@@ -36,7 +44,7 @@ public class EmailService {
 
     void enviar(String para, String assunto, String html, String texto) {
         if (resend == null) {
-            log.warn("RESEND_API_KEY não configurada; e-mail para {} não enviado. Assunto: {}\n{}", para, assunto, texto);
+            log.warn("RESEND_API_KEY não configurada; e-mail não enviado. Assunto: {}", assunto);
             return;
         }
         CreateEmailOptions email = CreateEmailOptions.builder()

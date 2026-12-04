@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.CollaborationDTO;
 import com.lucasbarros.nitrate.entities.Notification;
 import com.lucasbarros.nitrate.entities.Review;
@@ -66,6 +67,7 @@ public class ReviewCollaborationService {
             return;
         }
 
+        collaborationRepository.travarReview(review.getId());
         for (ReviewCollaboration c : new ArrayList<>(review.getInvites())) {
             String nome = c.getInvitee().getUsername().toLowerCase(Locale.ROOT);
             boolean continua = nomes.remove(nome);
@@ -85,6 +87,10 @@ public class ReviewCollaborationService {
             review.getInvites().add(c);
             notificationRepository.save(Notification.conviteDeReview(c));
         }
+        // contado no banco, com a review travada: duas edições ao mesmo tempo não passam juntas do teto
+        if (collaborationRepository.countByAuthorReview(review) > MAX_PESSOAS) {
+            throw new ValidacaoException("Dá para marcar até " + MAX_PESSOAS + " pessoas numa review em conjunto.");
+        }
     }
 
     /**
@@ -98,7 +104,7 @@ public class ReviewCollaborationService {
             if (!nome.isEmpty()) nomes.add(nome);
         }
         if (nomes.size() > MAX_PESSOAS) {
-            throw new IllegalArgumentException("Dá para marcar até " + MAX_PESSOAS + " pessoas numa review em conjunto.");
+            throw new ValidacaoException("Dá para marcar até " + MAX_PESSOAS + " pessoas numa review em conjunto.");
         }
         return nomes;
     }
@@ -110,11 +116,11 @@ public class ReviewCollaborationService {
             User convidado = userRepository.findFirstByUsernameIgnoreCase(nome)
                     .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado: @" + nome));
             if (convidado.getId().equals(autor.getId())) {
-                throw new IllegalArgumentException("Você não pode marcar a si mesmo como companhia.");
+                throw new ValidacaoException("Você não pode marcar a si mesmo como companhia.");
             }
             // marcar alguém manda notificação: só para quem segue a pessoa, assim ninguém recebe convite de estranhos
             if (!followRepository.existsByFollowerAndFollowed(convidado, autor)) {
-                throw new IllegalArgumentException("Só dá para marcar quem segue você: @"
+                throw new ValidacaoException("Só dá para marcar quem segue você: @"
                         + convidado.getUsername() + " ainda não te segue.");
             }
             convidados.add(convidado);
@@ -171,25 +177,24 @@ public class ReviewCollaborationService {
     }
 
     /**
-     * Uma das reviews da sessão foi editada. Quem aceitou usando o texto de quem convidou recebe as
-     * edições desse texto; se ela própria mudar o texto, a review passa a ser só dela.
+     * Uma das reviews da sessão foi editada. Quem aceitou usando o texto de quem convidou recebeu uma
+     * cópia dele no aceite (texto e spoiler, uma vez só); depois disso cada um edita a sua, e a
+     * edição de quem convidou não muda a review de mais ninguém. Se quem aceitou muda o texto, a
+     * marca de texto compartilhado sai.
      */
     @Transactional
     public void aoAtualizar(Review review) {
         ReviewCollaboration recebido = review.getCollaboration();
-        if (recebido != null) {
-            if (recebido.getStatus() == Status.ACCEPTED && recebido.isSharedText()
-                    && !Objects.equals(review.getText(), recebido.getAuthorReview().getText())) {
-                recebido.setSharedText(false);
-            }
-            return;
+        if (recebido != null && recebido.getStatus() == Status.ACCEPTED && recebido.isSharedText()
+                && !Objects.equals(review.getText(), recebido.getAuthorReview().getText())) {
+            recebido.setSharedText(false);
         }
+        // quem convidou mudou o texto: as cópias ficam como estão, só deixam de ser "o texto de quem convidou"
         for (ReviewCollaboration c : review.getInvites()) {
-            if (c.getStatus() != Status.ACCEPTED || !c.isSharedText()) continue;
-            Review copia = c.getInviteeReview();
-            copia.setText(review.getText());
-            copia.setSpoiler(review.isSpoiler());
-            copia.setUpdatedAt(Instant.now());
+            if (c.getStatus() == Status.ACCEPTED && c.isSharedText() && c.getInviteeReview() != null
+                    && !Objects.equals(review.getText(), c.getInviteeReview().getText())) {
+                c.setSharedText(false);
+            }
         }
     }
 

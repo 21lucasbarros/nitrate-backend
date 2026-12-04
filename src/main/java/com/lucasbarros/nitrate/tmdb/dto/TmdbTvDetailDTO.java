@@ -10,6 +10,9 @@ import java.util.List;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class TmdbTvDetailDTO {
     private Long id;
+
+    // conteúdo adulto: não é importado (TmdbImportService e SeriesService)
+    private boolean adult;
     private String name;
     private String overview;
     private String tagline;
@@ -230,4 +233,7 @@ public class TmdbTvDetailDTO {
     public void setLastEpisodeToAir(Episode lastEpisodeToAir) { this.lastEpisodeToAir = lastEpisodeToAir; }
     public AggregateCredits getAggregateCredits() { return aggregateCredits; }
     public void setAggregateCredits(AggregateCredits aggregateCredits) { this.aggregateCredits = aggregateCredits; }
+
+    public boolean isAdult() { return adult; }
+    public void setAdult(boolean adult) { this.adult = adult; }
 }

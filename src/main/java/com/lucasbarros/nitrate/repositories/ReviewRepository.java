@@ -21,6 +21,15 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     Page<Review> findByUser(User user, Pageable pageable);
     Page<Review> findByUserAndTextIsNotNull(User user, Pageable pageable);
     List<Review> findByMovieOrderByCreatedAtDesc(Movie movie);
+    // reviews públicas do filme: só as mais recentes (um filme muito registrado não vira uma resposta gigante)
+    List<Review> findByMovieOrderByCreatedAtDesc(Movie movie, Pageable pageable);
+
+    // estatísticas do filme, contadas no banco: o registro mais recente de cada pessoa (assistido por
+    // último; empate, criado por último), agrupado pela nota. Linhas: [Double nota (ou nulo), Long pessoas, Long curtidas]
+    @Query(value = "select r.rating, count(*), sum(case when r.liked then 1 else 0 end) from (" +
+            "select distinct on (user_id) rating, liked from tb_review where movie_id = :movieId " +
+            "order by user_id, watched_on desc nulls last, created_at desc) r group by r.rating", nativeQuery = true)
+    List<Object[]> contarNotasDoFilme(@Param("movieId") Long movieId);
     List<Review> findAllByOrderByCreatedAtDesc(Pageable pageable);
     // feed: o que as pessoas que `user` segue registraram por último
     @Query("select r from Review r where r.user in " +
@@ -93,9 +102,11 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
             "from Review r1, Review r2 " +
             "where r1.user = :user and r2.movie = r1.movie and r2.user <> :user " +
             "and r1.rating is not null and r2.rating is not null " +
+            "and not exists (select f from Follow f where f.follower = :user and f.followed = r2.user) " +
             "group by r2.user " +
-            "having count(distinct r2.movie) >= :minimoEmComum")
-    List<Object[]> findAfinidades(@Param("user") User user, @Param("minimoEmComum") long minimoEmComum);
+            "having count(distinct r2.movie) >= :minimoEmComum " +
+            "order by count(distinct r2.movie) desc")
+    List<Object[]> findAfinidades(@Param("user") User user, @Param("minimoEmComum") long minimoEmComum, Pageable pageable);
 
     // descoberta pela comunidade: filmes mais registrados desde `desde` (cada pessoa conta uma vez).
     // Linhas: [Long movieId, Long pessoas]

@@ -42,7 +42,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -73,7 +72,7 @@ public class SeriesService {
     @Autowired private EntityManager entityManager;
 
     // mesma ideia dos filmes: duas aberturas simultâneas da mesma série não importam em dobro
-    private final ReentrantLock importacao = new ReentrantLock();
+    private final TravaPorChave<Long> importacao = new TravaPorChave<>();
 
     private record EmCache<T>(T valor, Instant em) {
         boolean valido(Duration validade) {
@@ -181,11 +180,12 @@ public class SeriesService {
      * uma transação os gêneros (carregados sob demanda) não podem ser lidos.
      */
     public Long obterOuImportarId(Long tmdbId) {
-        importacao.lock();
-        try {
+        return importacao.executar(tmdbId, () -> {
             Series serie = seriesRepository.findByTmdbId(tmdbId).orElse(null);
             if (serie == null) {
                 TmdbTvDetailDTO detalhe = buscarNoTmdb(tmdbId);
+                // conteúdo adulto não entra no catálogo (a busca já pede include_adult=false)
+                if (detalhe.isAdult()) throw new ResourceNotFoundException("Série não encontrada no TMDB. Id: " + tmdbId);
                 serie = new Series();
                 serie.setTmdbId(tmdbId);
                 preencher(serie, detalhe);
@@ -193,9 +193,7 @@ public class SeriesService {
                 serie = seriesRepository.save(serie);
             }
             return serie.getId();
-        } finally {
-            importacao.unlock();
-        }
+        });
     }
 
     private TmdbTvDetailDTO buscarNoTmdb(Long tmdbId) {

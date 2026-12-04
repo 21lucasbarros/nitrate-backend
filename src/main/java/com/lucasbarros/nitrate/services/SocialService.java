@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.MovieDTO;
 import com.lucasbarros.nitrate.dto.ReviewDTO;
 import com.lucasbarros.nitrate.dto.SimilarUserDTO;
@@ -40,6 +41,8 @@ public class SocialService {
     private static final int BUSCA_TERMO_MAX = 50;
     private static final long PARECIDOS_MINIMO_EM_COMUM = 3;
     private static final int PARECIDOS_MAX = 8;
+    // candidatos lidos do banco antes de ordenar pela afinidade
+    private static final int PARECIDOS_CANDIDATOS = 200;
     // seguir e deixar de seguir em loop mandaria uma notificação nova a cada vez
     private static final int SEGUIR_MAX = 100;
     private static final Duration JANELA_SEGUIR = Duration.ofHours(1);
@@ -57,7 +60,7 @@ public class SocialService {
     public void seguir(User eu, String username) {
         User alvo = buscarPorUsername(username);
         if (alvo.getId().equals(eu.getId())) {
-            throw new IllegalArgumentException("Você não pode seguir a si mesmo");
+            throw new ValidacaoException("Você não pode seguir a si mesmo");
         }
         if (!followRepository.existsByFollowerAndFollowed(eu, alvo)) {
             if (!rateLimiter.tentar("seguir:" + eu.getId(), SEGUIR_MAX, JANELA_SEGUIR)) {
@@ -80,7 +83,8 @@ public class SocialService {
     @Transactional(readOnly = true)
     public List<UserSummaryDTO> seguidores(String username) {
         List<UserSummaryDTO> dtos = new ArrayList<>();
-        for (Follow f : followRepository.findByFollowedOrderByCreatedAtDesc(buscarPorUsername(username))) {
+        for (Follow f : followRepository.findByFollowedOrderByCreatedAtDesc(buscarPorUsername(username),
+                PageRequest.of(0, UserService.LISTA_PUBLICA_MAX))) {
             dtos.add(new UserSummaryDTO(f.getFollower()));
         }
         return dtos;
@@ -89,7 +93,8 @@ public class SocialService {
     @Transactional(readOnly = true)
     public List<UserSummaryDTO> seguindo(String username) {
         List<UserSummaryDTO> dtos = new ArrayList<>();
-        for (Follow f : followRepository.findByFollowerOrderByCreatedAtDesc(buscarPorUsername(username))) {
+        for (Follow f : followRepository.findByFollowerOrderByCreatedAtDesc(buscarPorUsername(username),
+                PageRequest.of(0, UserService.LISTA_PUBLICA_MAX))) {
             dtos.add(new UserSummaryDTO(f.getFollowed()));
         }
         return dtos;
@@ -125,11 +130,11 @@ public class SocialService {
     public List<SimilarUserDTO> gostosParecidos(User eu) {
         record Candidato(SimilarUserDTO dto, double pontuacao) {}
         List<Candidato> candidatos = new ArrayList<>();
-        for (Object[] linha : reviewRepository.findAfinidades(eu, PARECIDOS_MINIMO_EM_COMUM)) {
+        // quem eu já sigo fica de fora na própria consulta; dos outros, os que têm mais filmes em comum
+        for (Object[] linha : reviewRepository.findAfinidades(eu, PARECIDOS_MINIMO_EM_COMUM, PageRequest.of(0, PARECIDOS_CANDIDATOS))) {
             User outro = (User) linha[0];
             long emComum = ((Number) linha[1]).longValue();
             double diferenca = ((Number) linha[2]).doubleValue();
-            if (followRepository.existsByFollowerAndFollowed(eu, outro)) continue;
             // notas vão de 0.5 a 5: a maior diferença possível é 4.5
             double afinidade = Math.max(0, 1 - diferenca / 4.5);
             // concordar em muitos filmes vale mais do que concordar em poucos
@@ -166,7 +171,7 @@ public class SocialService {
         // repetidos contam uma vez só
         List<Long> ids = new ArrayList<>(new LinkedHashSet<>(movieIds == null ? List.of() : movieIds));
         if (ids.size() > MAX_FAVORITOS) {
-            throw new IllegalArgumentException("Escolha no máximo " + MAX_FAVORITOS + " filmes favoritos");
+            throw new ValidacaoException("Escolha no máximo " + MAX_FAVORITOS + " filmes favoritos");
         }
         // o delete limpa o contexto de persistência, então os filmes são carregados depois dele;
         // se algum id não existir, a transação desfaz o delete

@@ -1,5 +1,7 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ServicoIndisponivelException;
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.LetterboxdImportDTO.Item;
 import com.lucasbarros.nitrate.dto.LetterboxdImportDTO.ItemResult;
 import com.lucasbarros.nitrate.dto.LetterboxdImportDTO.Status;
@@ -40,7 +42,7 @@ public class LetterboxdImportService {
     public List<ItemResult> importarLote(User user, List<Item> itens) {
         if (itens == null || itens.isEmpty()) return List.of();
         if (itens.size() > MAX_LOTE) {
-            throw new IllegalArgumentException("Envie no máximo " + MAX_LOTE + " filmes por lote");
+            throw new ValidacaoException("Envie no máximo " + MAX_LOTE + " filmes por lote");
         }
 
         List<ItemResult> resultados = new ArrayList<>();
@@ -51,7 +53,8 @@ public class LetterboxdImportService {
                 // um filme com problema não derruba o lote
                 log.warn("Falha ao importar '{}' ({}): {}", item.name(), item.year(), e.getMessage());
                 // as mensagens de validação são nossas; o texto de outras exceções pode ter detalhes internos
-                String detalhe = e instanceof IllegalArgumentException ? e.getMessage() : "Não foi possível importar este filme.";
+                String detalhe = e instanceof ValidacaoException || e instanceof ServicoIndisponivelException
+                        ? e.getMessage() : "Não foi possível importar este filme.";
                 resultados.add(new ItemResult(item.name(), item.year(), Status.ERROR, null, null, detalhe));
             }
         }

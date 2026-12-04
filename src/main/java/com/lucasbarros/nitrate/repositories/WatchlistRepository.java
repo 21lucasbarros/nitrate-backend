@@ -16,6 +16,8 @@ import java.util.Optional;
 
 public interface WatchlistRepository extends JpaRepository<WatchlistItem, Long> {
     List<WatchlistItem> findByUserOrderByAddedAtDesc(User user);
+    // watchlist pública do perfil, com teto
+    List<WatchlistItem> findByUserOrderByAddedAtDesc(User user, Pageable pageable);
     Optional<WatchlistItem> findByUserAndMovie(User user, Movie movie);
     boolean existsByUserAndMovie(User user, Movie movie);
     long countByUser(User user);

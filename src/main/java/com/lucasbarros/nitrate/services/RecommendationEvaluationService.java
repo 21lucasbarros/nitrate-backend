@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.entities.FavoritePerson;
 import com.lucasbarros.nitrate.entities.Movie;
 import com.lucasbarros.nitrate.entities.TasteProfile;
@@ -81,7 +82,7 @@ public class RecommendationEvaluationService {
                 try {
                     partes.add(Parte.valueOf(n));
                 } catch (IllegalArgumentException e2) {
-                    throw new IllegalArgumentException("Não sei desligar \"" + nome + "\". Use um ConnectionType "
+                    throw new ValidacaoException("Não sei desligar \"" + nome + "\". Use um ConnectionType "
                             + List.of(ConnectionType.values()) + " ou " + List.of(Parte.values()));
                 }
             }

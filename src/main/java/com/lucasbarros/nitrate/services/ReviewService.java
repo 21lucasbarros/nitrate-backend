@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.ReviewDTO;
 import com.lucasbarros.nitrate.dto.ReviewRequestDTO;
 import com.lucasbarros.nitrate.entities.Movie;
@@ -42,7 +43,7 @@ public class ReviewService {
     @Transactional
     public ReviewDTO criar(User user, ReviewRequestDTO request) {
         if (request.getMovieId() == null) {
-            throw new IllegalArgumentException("Informe o filme (movieId)");
+            throw new ValidacaoException("Informe o filme (movieId)");
         }
         Movie filme = movieRepository.findById(request.getMovieId())
                 .orElseThrow(() -> new ResourceNotFoundException("Filme não encontrado. Id: " + request.getMovieId()));
@@ -176,11 +177,14 @@ public class ReviewService {
         return paraDTO(reviewRepository.findTop3ByTextIsNotNullAndSpoilerFalseOrderByCreatedAtDesc());
     }
 
+    // a página do filme mostra as mais recentes; mais que isso só pesaria na resposta
+    private static final int REVIEWS_DO_FILME_MAX = 200;
+
     @Transactional(readOnly = true)
     public List<ReviewDTO> doFilme(Long movieId) {
         Movie filme = movieRepository.findById(movieId)
                 .orElseThrow(() -> new ResourceNotFoundException("Filme não encontrado. Id: " + movieId));
-        return paraDTO(reviewRepository.findByMovieOrderByCreatedAtDesc(filme));
+        return paraDTO(reviewRepository.findByMovieOrderByCreatedAtDesc(filme, PageRequest.of(0, REVIEWS_DO_FILME_MAX)));
     }
 
     // gostou do filme: o diretor e o elenco dele passam a alimentar o grafo (em segundo plano)
@@ -204,22 +208,22 @@ public class ReviewService {
     private void aplicar(Review review, ReviewRequestDTO request) {
         Double nota = request.getRating();
         if (nota != null && (nota < 0.5 || nota > 5 || nota * 2 != Math.floor(nota * 2))) {
-            throw new IllegalArgumentException("A nota deve ir de 0.5 a 5, em passos de 0.5");
+            throw new ValidacaoException("A nota deve ir de 0.5 a 5, em passos de 0.5");
         }
         // antes da estreia dá para registrar, escrever e curtir, mas não dar nota
         if (nota != null && !review.getMovie().jaEstreou()) {
-            throw new IllegalArgumentException("Este filme ainda não estreou: a nota fica liberada a partir da estreia");
+            throw new ValidacaoException("Este filme ainda não estreou: a nota fica liberada a partir da estreia");
         }
 
         String texto = request.getText() == null ? null : request.getText().trim();
         if (texto != null && texto.isEmpty()) texto = null;
         if (texto != null && texto.length() > TEXTO_MAX) {
-            throw new IllegalArgumentException("A review pode ter no máximo " + TEXTO_MAX + " caracteres");
+            throw new ValidacaoException("A review pode ter no máximo " + TEXTO_MAX + " caracteres");
         }
 
         LocalDate assistidoEm = request.getWatchedOn() == null ? LocalDate.now() : request.getWatchedOn();
         if (assistidoEm.isAfter(LocalDate.now())) {
-            throw new IllegalArgumentException("A data em que assistiu não pode estar no futuro");
+            throw new ValidacaoException("A data em que assistiu não pode estar no futuro");
         }
 
         review.setRating(nota);

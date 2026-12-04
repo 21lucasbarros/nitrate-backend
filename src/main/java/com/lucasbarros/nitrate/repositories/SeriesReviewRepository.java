@@ -24,6 +24,8 @@ public interface SeriesReviewRepository extends JpaRepository<SeriesReview, Long
     List<Object[]> findMaisRegistradas(@Param("desde") Instant desde, Pageable pageable);
 
     List<SeriesReview> findBySeriesOrderByCreatedAtDesc(Series series);
+    // registros públicos da série: só os mais recentes
+    List<SeriesReview> findBySeriesOrderByCreatedAtDesc(Series series, Pageable pageable);
     List<SeriesReview> findByUserOrderByCreatedAtDesc(User user);
     List<SeriesReview> findByUserAndSeriesOrderByWatchedOnDescCreatedAtDesc(User user, Series series);
     List<SeriesReview> findByUserAndWatchedOnBetweenOrderByWatchedOnAsc(User user, LocalDate inicio, LocalDate fim);

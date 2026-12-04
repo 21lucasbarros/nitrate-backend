@@ -9,6 +9,9 @@ import java.util.List;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class TmdbMovieDetailDTO {
     private Long id;
+
+    // conteúdo adulto: não é importado (TmdbImportService e SeriesService)
+    private boolean adult;
     private String title;
     private String overview;
 
@@ -63,4 +66,7 @@ public class TmdbMovieDetailDTO {
     public void setCredits(TmdbCreditsDTO credits) { this.credits = credits; }
     public TmdbMovieImagesDTO getImages() { return images; }
     public void setImages(TmdbMovieImagesDTO images) { this.images = images; }
+
+    public boolean isAdult() { return adult; }
+    public void setAdult(boolean adult) { this.adult = adult; }
 }
