@@ -28,11 +28,20 @@ jobs:
     runs-on: ubuntu-latest
     environment: backup
     steps:
-      # pg_dump mais novo que o servidor funciona; mais velho, não. O do PGDG é sempre o mais recente
+      # pg_dump mais novo que o servidor funciona; mais velho, não. O do PGDG é sempre o mais recente.
+      # O age do apt é antigo e não aceita a chave pós-quântica (age1pq1...): vem do release oficial,
+      # conferido pelo SHA-256
       - name: Ferramentas
+        env:
+          AGE_VERSION: v1.4.0
+          AGE_SHA256: 63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
         run: |
+          curl -sSfL -o age.tar.gz "https://github.com/FiloSottile/age/releases/download/$AGE_VERSION/age-$AGE_VERSION-linux-amd64.tar.gz"
+          echo "$AGE_SHA256  age.tar.gz" | sha256sum -c -
+          sudo tar -xzf age.tar.gz -C /usr/local/bin --strip-components=1 age/age
+          age --version
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-common age > /dev/null
+          sudo apt-get install -y -qq postgresql-common > /dev/null
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
           sudo apt-get install -y -qq postgresql-client > /dev/null
           pg_dump --version
