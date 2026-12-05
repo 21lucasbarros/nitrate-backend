@@ -1,0 +1,70 @@
+# Backup diário do banco, fora da Neon: pg_dump criptografado com age e guardado como artifact
+# por 30 dias. O repositório é público, então o arquivo só sai do runner já criptografado: quem
+# baixar o artifact sem a chave privada (que fica só com o dono, fora do GitHub) não lê nada.
+#
+# Configuração (Settings → Environments → backup):
+#   secret   BACKUP_DATABASE_URL   postgresql://nitrate_backup:SENHA@HOST.neon.tech/neondb?sslmode=require
+#                                  (host sem "-pooler"; papel só de leitura, ver o README)
+#   variable BACKUP_AGE_RECIPIENT  a chave pública do age (age1...)
+#
+# Restaurar: baixe o artifact, age -d -i chave.txt nitrate-*.dump.age > nitrate.dump
+#            e pg_restore --no-owner --no-acl -d "URL_DO_BANCO" nitrate.dump
+name: Backup
+
+on:
+  schedule:
+    - cron: "0 6 * * *" # 3h da manhã em Brasília
+  workflow_dispatch:
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+# não usa o GITHUB_TOKEN para nada (nem checkout)
+permissions: {}
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    environment: backup
+    steps:
+      # pg_dump mais novo que o servidor funciona; mais velho, não. O do PGDG é sempre o mais recente
+      - name: Ferramentas
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common age > /dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -qq postgresql-client > /dev/null
+          pg_dump --version
+
+      - name: Dump
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL:-}" ] || [[ "${RECIPIENT:-}" != age1* ]]; then
+            echo "::error::BACKUP_DATABASE_URL ou BACKUP_AGE_RECIPIENT não configurados no environment backup"
+            exit 1
+          fi
+          nome="nitrate-$(date -u +%Y-%m-%dT%H%MZ).dump"
+          claro="$RUNNER_TEMP/$nome"
+          mkdir -p backup
+          pg_dump --no-owner --no-acl -Fc -f "$claro" "$DATABASE_URL"
+          # confere que o dump abre e tem os dados das tabelas antes de criptografar
+          tabelas=$(pg_restore --list "$claro" | grep -c "TABLE DATA" || true)
+          if [ "$tabelas" -lt 30 ]; then
+            echo "::error::o dump tem só $tabelas tabelas com dados"
+            exit 1
+          fi
+          age -r "$RECIPIENT" -o "backup/$nome.age" "$claro"
+          shred -u "$claro"
+          echo "### Backup: $nome.age ($tabelas tabelas, $(du -h "backup/$nome.age" | cut -f1))" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backup-${{ github.run_id }}
+          path: backup/
+          retention-days: 30
+          compression-level: 0 # já vem comprimido e criptografado
+          if-no-files-found: error

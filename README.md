@@ -305,15 +305,15 @@ Principais códigos:
 
 ## CORS
 
-Por padrão a API aceita requisições de `http://localhost:3000`. Para outras origens, configure `cors.allowed-origins` (em produção, `CORS_ALLOWED_ORIGINS`) com uma lista separada por vírgulas. Curingas são aceitos, por exemplo `https://nitrate.com.br,https://*.nitrate.com.br`.
+Por padrão a API aceita requisições de `http://localhost:3000`. Para outras origens, configure `cors.allowed-origins` (em produção, `CORS_ALLOWED_ORIGINS`) com uma lista separada por vírgulas, por exemplo `https://nitrate.com.br,https://www.nitrate.com.br`. Curingas não são aceitos: com a sessão em cookie, a API não sobe se a lista tiver um `*`.
 
 ## Deploy (VPS com Coolify)
 
 A API está no ar em [api.nitrate.com.br](https://api.nitrate.com.br/health), numa VPS da Hostinger gerenciada pelo [Coolify](https://coolify.io). O front ([nitrate.com.br](https://nitrate.com.br)) roda na mesma VPS, também em Docker.
 
-O Coolify constrói o `Dockerfile` da raiz. A imagem usa o perfil `prod` (`application-prod.yaml`), que lê toda a configuração de variáveis de ambiente. O `application.yaml` local nunca entra na imagem (`.dockerignore`).
+A cada push na `main`, o workflow `Deploy` (`.github/workflows/deploy.yml`) roda os testes, constrói o `Dockerfile` da raiz e publica a imagem em `ghcr.io/21lucasbarros/nitrate-backend` (tags `latest` e o SHA do commit). Depois chama o webhook do Coolify, que só baixa a imagem e reinicia o container: o Maven não roda na VPS. A imagem usa o perfil `prod` (`application-prod.yaml`), que lê toda a configuração de variáveis de ambiente. O `application.yaml` local nunca entra na imagem (`.dockerignore`).
 
-1. No Coolify, crie um recurso a partir deste repositório com o build pack **Dockerfile** e a porta `8080`.
+1. No Coolify, crie um recurso **Docker Image** com a imagem `ghcr.io/21lucasbarros/nitrate-backend:latest` e a porta `8080`. No GitHub, em *Settings → Environments → production*, configure os secrets `COOLIFY_WEBHOOK` (o webhook de deploy do recurso) e `COOLIFY_TOKEN` (token de API do Coolify com permissão de deploy).
 2. Aponte o domínio da API (ex.: `https://api.nitrate.com.br`) para o recurso; o Coolify emite o certificado HTTPS.
 3. Em *Environment Variables*, configure:
 
@@ -348,6 +348,28 @@ O Coolify constrói o `Dockerfile` da raiz. A imagem usa o perfil `prod` (`appli
 O schema é versionado com Flyway, em `src/main/resources/db/migration`. Em produção o Hibernate roda com `ddl-auto: validate`: ele confere as entidades e não altera nada. O banco que já existia antes do Flyway é marcado como versão 1 pelo `baseline-on-migrate`, então o `V1__baseline.sql` (o schema antigo, para bancos novos) não roda nele, e sim do `V2` em diante.
 
 Recomendado no Postgres: um papel dono das tabelas, usado só para as migrations, e um papel da aplicação com apenas `SELECT/INSERT/UPDATE/DELETE`. Também vale conferir, uma vez, se existem contas com o mesmo e-mail em maiúsculas e minúsculas (ver o comentário em `V3__confirmacao_de_email.sql`): a migração não falha nesse caso, mas só cria o índice único `ux_user_email_lower` quando não há duplicatas.
+
+### Backup
+
+O workflow `Backup` (`.github/workflows/backup.yml`) roda todo dia às 3h (Brasília): faz o `pg_dump`, criptografa com [age](https://github.com/FiloSottile/age) e guarda como artifact por 30 dias. O repositório é público, então o dump nunca sai do runner sem criptografia; a chave privada fica só com o dono, fora do GitHub.
+
+O dump usa um papel só de leitura, criado por SQL (pelo painel da Neon o papel entra no `neon_superuser`, que pode muito mais):
+
+```sql
+-- senha: openssl rand -base64 30
+create role nitrate_backup with login password 'SENHA';
+grant connect on database neondb to nitrate_backup;
+grant usage on schema public to nitrate_backup;
+grant select on all tables in schema public to nitrate_backup;
+grant select on all sequences in schema public to nitrate_backup;
+-- tabelas que as migrations criarem depois (o dono delas é o usuário da aplicação)
+alter default privileges for role neondb_owner in schema public grant select on tables to nitrate_backup;
+alter default privileges for role neondb_owner in schema public grant select on sequences to nitrate_backup;
+```
+
+No GitHub, em *Settings → Environments → backup*: o secret `BACKUP_DATABASE_URL` (`postgresql://nitrate_backup:SENHA@HOST.neon.tech/neondb?sslmode=require`, com o host sem `-pooler`) e a variável `BACKUP_AGE_RECIPIENT` (a chave pública, `age1...`).
+
+Para restaurar: baixe o artifact da execução, `age -d -i chave.txt nitrate-*.dump.age > nitrate.dump` e `pg_restore --no-owner --no-acl -d "URL_DO_BANCO" nitrate.dump`.
 
 ### Tarefas agendadas
 
