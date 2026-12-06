@@ -1,6 +1,9 @@
 package com.lucasbarros.nitrate.services;
 
 import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
+import com.lucasbarros.nitrate.dto.AnnualRetrospectiveDTO;
+import com.lucasbarros.nitrate.dto.AnnualRetrospectiveDTO.MonthCount;
+import com.lucasbarros.nitrate.dto.AnnualRetrospectiveDTO.TopSeries;
 import com.lucasbarros.nitrate.dto.MovieDTO;
 import com.lucasbarros.nitrate.dto.RetrospectiveDTO;
 import com.lucasbarros.nitrate.dto.RetrospectiveDTO.Film;
@@ -9,6 +12,7 @@ import com.lucasbarros.nitrate.entities.Genre;
 import com.lucasbarros.nitrate.entities.Movie;
 import com.lucasbarros.nitrate.entities.MovieCast;
 import com.lucasbarros.nitrate.entities.Review;
+import com.lucasbarros.nitrate.entities.Series;
 import com.lucasbarros.nitrate.entities.User;
 import com.lucasbarros.nitrate.repositories.ReviewRepository;
 import com.lucasbarros.nitrate.repositories.SeriesReviewRepository;
@@ -20,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.Year;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.*;
@@ -33,6 +38,12 @@ public class RetrospectiveService {
     private static final int TOP_FAVORITOS = 5;
     private static final int MIN_FILMES_ATOR_RECORRENTE = 2;
 
+    // no ano a lista é maior e o ator precisa aparecer mais para ser recorrente
+    private static final int TOP_FAVORITOS_ANO = 10;
+    private static final int TOP_SERIES_ANO = 5;
+    private static final int MIN_FILMES_ATOR_RECORRENTE_ANO = 3;
+    private static final int PRIMEIRO_ANO = 1900;
+
     @Autowired private ReviewRepository reviewRepository;
     @Autowired private SeriesReviewRepository seriesReviewRepository;
 
@@ -41,7 +52,117 @@ public class RetrospectiveService {
         YearMonth periodo = parseMes(mes);
         List<Review> reviews = reviewRepository.findByUserAndWatchedOnBetweenOrderByWatchedOnAsc(
                 user, periodo.atDay(1), periodo.atEndOfMonth());
+        ResumoFilmes resumo = resumir(reviews);
 
+        // séries ficam à parte: não entram na contagem, na nota média nem nos rankings dos filmes
+        List<SeriesEntry> series = new ArrayList<>();
+        Set<Long> seriesDistintas = new HashSet<>();
+        for (SeriesReview review : seriesReviewRepository.findByUserAndWatchedOnBetweenOrderByWatchedOnAsc(
+                user, periodo.atDay(1), periodo.atEndOfMonth())) {
+            seriesDistintas.add(review.getSeries().getId());
+            series.add(new SeriesEntry(new SeriesDTO(review.getSeries()), review.getSeasonNumber(),
+                    review.getEpisodeNumber(), review.getRating(), review.isLiked(), review.getWatchedOn()));
+        }
+
+        return new RetrospectiveDTO(
+                user.getUsername(),
+                user.getName(),
+                periodo.toString(),
+                reviews.size(),
+                resumo.comTexto(),
+                resumo.curtidos(),
+                resumo.media(),
+                resumo.distribuicao(),
+                ranking(resumo.porDiretor(), TOP_DIRETORES, 1),
+                ranking(resumo.porGenero(), TOP_GENEROS, 1),
+                ranking(resumo.porAtor(), TOP_ATORES, MIN_FILMES_ATOR_RECORRENTE),
+                favoritos(resumo.filmes(), TOP_FAVORITOS),
+                resumo.filmes(),
+                seriesDistintas.size(),
+                series);
+    }
+
+    @Transactional(readOnly = true)
+    public AnnualRetrospectiveDTO retrospectivaAnual(User user, int ano) {
+        if (ano < PRIMEIRO_ANO || ano > Year.now().getValue() + 1) {
+            throw new ValidacaoException("Ano inválido");
+        }
+        LocalDate inicio = LocalDate.of(ano, 1, 1);
+        LocalDate fim = LocalDate.of(ano, 12, 31);
+        List<Review> reviews = reviewRepository.findByUserAndWatchedOnBetweenOrderByWatchedOnAsc(user, inicio, fim);
+        List<SeriesReview> registrosSeries =
+                seriesReviewRepository.findByUserAndWatchedOnBetweenOrderByWatchedOnAsc(user, inicio, fim);
+        ResumoFilmes resumo = resumir(reviews);
+
+        int[] filmesPorMes = new int[12];
+        int[] seriesPorMes = new int[12];
+        Set<LocalDate> dias = new HashSet<>();
+        int reassistidos = 0;
+        for (Review review : reviews) {
+            filmesPorMes[review.getWatchedOn().getMonthValue() - 1]++;
+            dias.add(review.getWatchedOn());
+            if (review.isRewatch()) reassistidos++;
+        }
+
+        // por série: a maior nota, se curtiu em algum registro e quantos registros teve (na ordem em que apareceu)
+        Map<Long, SerieDoAno> porSerie = new LinkedHashMap<>();
+        for (SeriesReview review : registrosSeries) {
+            seriesPorMes[review.getWatchedOn().getMonthValue() - 1]++;
+            dias.add(review.getWatchedOn());
+            porSerie.computeIfAbsent(review.getSeries().getId(), id -> new SerieDoAno(review.getSeries()))
+                    .somar(review.getRating(), review.isLiked());
+        }
+
+        List<MonthCount> meses = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            meses.add(new MonthCount(YearMonth.of(ano, i + 1).toString(), filmesPorMes[i], seriesPorMes[i]));
+        }
+
+        List<Film> filmes = resumo.filmes();
+        return new AnnualRetrospectiveDTO(
+                user.getUsername(),
+                user.getName(),
+                ano,
+                reviews.size(),
+                resumo.comTexto(),
+                resumo.curtidos(),
+                reassistidos,
+                dias.size(),
+                resumo.media(),
+                resumo.distribuicao(),
+                ranking(resumo.porDiretor(), TOP_DIRETORES, 1),
+                ranking(resumo.porGenero(), TOP_GENEROS, 1),
+                ranking(resumo.porAtor(), TOP_ATORES, MIN_FILMES_ATOR_RECORRENTE_ANO),
+                favoritos(filmes, TOP_FAVORITOS_ANO),
+                filmes.isEmpty() ? null : filmes.getFirst(),
+                filmes.isEmpty() ? null : filmes.getLast(),
+                meses,
+                porSerie.size(),
+                registrosSeries.size(),
+                seriesDoAno(porSerie.values()));
+    }
+
+    /** meses em que a pessoa registrou algum filme ou série, do mais recente para o mais antigo */
+    @Transactional(readOnly = true)
+    public List<String> mesesDisponiveis(User user) {
+        SortedSet<YearMonth> meses = new TreeSet<>(Comparator.reverseOrder());
+        for (LocalDate data : reviewRepository.findDatasAssistidas(user)) {
+            meses.add(YearMonth.from(data));
+        }
+        for (LocalDate data : seriesReviewRepository.findDatasAssistidas(user)) {
+            meses.add(YearMonth.from(data));
+        }
+        List<String> resultado = new ArrayList<>();
+        for (YearMonth mes : meses) resultado.add(mes.toString());
+        return resultado;
+    }
+
+    /** o que o mês e o ano calculam igual a partir dos filmes do período */
+    private record ResumoFilmes(int comTexto, int curtidos, Double media, Map<String, Integer> distribuicao,
+                                Map<String, Integer> porDiretor, Map<String, Integer> porGenero,
+                                Map<String, Integer> porAtor, List<Film> filmes) {}
+
+    private ResumoFilmes resumir(List<Review> reviews) {
         Map<String, Integer> porDiretor = new HashMap<>();
         Map<String, Integer> porGenero = new HashMap<>();
         Map<String, Integer> porAtor = new HashMap<>();
@@ -85,48 +206,7 @@ public class RetrospectiveService {
         }
 
         Double media = comNota == 0 ? null : Math.round(somaNotas / comNota * 10) / 10.0;
-
-        // séries ficam à parte: não entram na contagem, na nota média nem nos rankings dos filmes
-        List<SeriesEntry> series = new ArrayList<>();
-        Set<Long> seriesDistintas = new HashSet<>();
-        for (SeriesReview review : seriesReviewRepository.findByUserAndWatchedOnBetweenOrderByWatchedOnAsc(
-                user, periodo.atDay(1), periodo.atEndOfMonth())) {
-            seriesDistintas.add(review.getSeries().getId());
-            series.add(new SeriesEntry(new SeriesDTO(review.getSeries()), review.getSeasonNumber(),
-                    review.getEpisodeNumber(), review.getRating(), review.isLiked(), review.getWatchedOn()));
-        }
-
-        return new RetrospectiveDTO(
-                user.getUsername(),
-                user.getName(),
-                periodo.toString(),
-                reviews.size(),
-                comTexto,
-                curtidos,
-                media,
-                distribuicao,
-                ranking(porDiretor, TOP_DIRETORES, 1),
-                ranking(porGenero, TOP_GENEROS, 1),
-                ranking(porAtor, TOP_ATORES, MIN_FILMES_ATOR_RECORRENTE),
-                favoritos(filmes),
-                filmes,
-                seriesDistintas.size(),
-                series);
-    }
-
-    /** meses em que a pessoa registrou algum filme ou série, do mais recente para o mais antigo */
-    @Transactional(readOnly = true)
-    public List<String> mesesDisponiveis(User user) {
-        SortedSet<YearMonth> meses = new TreeSet<>(Comparator.reverseOrder());
-        for (LocalDate data : reviewRepository.findDatasAssistidas(user)) {
-            meses.add(YearMonth.from(data));
-        }
-        for (LocalDate data : seriesReviewRepository.findDatasAssistidas(user)) {
-            meses.add(YearMonth.from(data));
-        }
-        List<String> resultado = new ArrayList<>();
-        for (YearMonth mes : meses) resultado.add(mes.toString());
-        return resultado;
+        return new ResumoFilmes(comTexto, curtidos, media, distribuicao, porDiretor, porGenero, porAtor, filmes);
     }
 
     // maiores contagens primeiro; empate em ordem alfabética
@@ -140,7 +220,8 @@ public class RetrospectiveService {
     }
 
     // favoritos: maior nota primeiro; curtida desempata; só entra quem teve nota ou curtida
-    private List<Film> favoritos(List<Film> filmes) {
+    // um filme reassistido aparece uma vez só, com o registro mais bem avaliado
+    private List<Film> favoritos(List<Film> filmes, int limite) {
         List<Film> candidatos = new ArrayList<>();
         for (Film f : filmes) {
             if (f.rating() != null || f.liked()) candidatos.add(f);
@@ -149,7 +230,46 @@ public class RetrospectiveService {
                 .comparingDouble((Film f) -> f.rating() == null ? 0 : f.rating()).reversed()
                 .thenComparing(Film::liked, Comparator.reverseOrder())
                 .thenComparing(Film::watchedOn, Comparator.reverseOrder()));
-        return candidatos.size() > TOP_FAVORITOS ? candidatos.subList(0, TOP_FAVORITOS) : candidatos;
+        Set<Long> vistos = new HashSet<>();
+        List<Film> resultado = new ArrayList<>();
+        for (Film f : candidatos) {
+            if (resultado.size() == limite) break;
+            if (vistos.add(f.movie().getId())) resultado.add(f);
+        }
+        return resultado;
+    }
+
+    /** acumula os registros de uma série no ano */
+    private static final class SerieDoAno {
+        private final Series series;
+        private Double nota;
+        private boolean curtida;
+        private int registros;
+
+        private SerieDoAno(Series series) {
+            this.series = series;
+        }
+
+        private void somar(Double notaDoRegistro, boolean curtiu) {
+            if (notaDoRegistro != null && (nota == null || notaDoRegistro > nota)) nota = notaDoRegistro;
+            curtida |= curtiu;
+            registros++;
+        }
+    }
+
+    // série do ano: maior nota, depois curtida, depois a mais acompanhada (mais registros), depois o nome
+    private List<TopSeries> seriesDoAno(Collection<SerieDoAno> series) {
+        List<SerieDoAno> ordenadas = new ArrayList<>(series);
+        ordenadas.sort(Comparator
+                .comparingDouble((SerieDoAno s) -> s.nota == null ? 0 : s.nota).reversed()
+                .thenComparing((SerieDoAno s) -> s.curtida, Comparator.reverseOrder())
+                .thenComparing((SerieDoAno s) -> s.registros, Comparator.reverseOrder())
+                .thenComparing(s -> s.series.getName(), Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)));
+        List<TopSeries> resultado = new ArrayList<>();
+        for (SerieDoAno s : ordenadas.subList(0, Math.min(TOP_SERIES_ANO, ordenadas.size()))) {
+            resultado.add(new TopSeries(new SeriesDTO(s.series), s.nota, s.curtida, s.registros));
+        }
+        return resultado;
     }
 
     private YearMonth parseMes(String mes) {

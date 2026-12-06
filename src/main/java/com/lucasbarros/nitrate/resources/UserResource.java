@@ -23,6 +23,7 @@ import com.lucasbarros.nitrate.dto.MovieUserStateDTO;
 import com.lucasbarros.nitrate.dto.NotificationDTO;
 import com.lucasbarros.nitrate.dto.PageDTO;
 import com.lucasbarros.nitrate.dto.PasswordChangeDTO;
+import com.lucasbarros.nitrate.dto.AnnualRetrospectiveDTO;
 import com.lucasbarros.nitrate.dto.ProfileCoverRequestDTO;
 import com.lucasbarros.nitrate.dto.ProfileUpdateDTO;
 import com.lucasbarros.nitrate.dto.RecommendationResultDTO;
@@ -438,6 +439,12 @@ public class UserResource {
     public RetrospectiveDTO retrospectiva(@AuthenticationPrincipal CustomUserDetails principal,
                                           @RequestParam String month) {
         return retrospectiveService.retrospectiva(principal.getUser(), month);
+    }
+
+    @GetMapping("/me/retrospective/year")
+    public AnnualRetrospectiveDTO retrospectivaAnual(@AuthenticationPrincipal CustomUserDetails principal,
+                                                     @RequestParam int year) {
+        return retrospectiveService.retrospectivaAnual(principal.getUser(), year);
     }
 
     @GetMapping("/me/retrospective/months")
