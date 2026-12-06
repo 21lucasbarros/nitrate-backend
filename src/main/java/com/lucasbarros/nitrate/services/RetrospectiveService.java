@@ -2,7 +2,9 @@ package com.lucasbarros.nitrate.services;
 
 import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.AnnualRetrospectiveDTO;
+import com.lucasbarros.nitrate.dto.AnnualRetrospectiveDTO.BingeDay;
 import com.lucasbarros.nitrate.dto.AnnualRetrospectiveDTO.MonthCount;
+import com.lucasbarros.nitrate.dto.AnnualRetrospectiveDTO.SeriesStats;
 import com.lucasbarros.nitrate.dto.AnnualRetrospectiveDTO.TopSeries;
 import com.lucasbarros.nitrate.dto.MovieDTO;
 import com.lucasbarros.nitrate.dto.RetrospectiveDTO;
@@ -43,6 +45,9 @@ public class RetrospectiveService {
     private static final int TOP_SERIES_ANO = 5;
     private static final int MIN_FILMES_ATOR_RECORRENTE_ANO = 3;
     private static final int PRIMEIRO_ANO = 1900;
+    private static final int TOP_CRIADORES = 3;
+    private static final int MIN_SERIES_CRIADOR = 2;
+    private static final int MIN_REGISTROS_MARATONA = 3;
 
     @Autowired private ReviewRepository reviewRepository;
     @Autowired private SeriesReviewRepository seriesReviewRepository;
@@ -139,7 +144,82 @@ public class RetrospectiveService {
                 meses,
                 porSerie.size(),
                 registrosSeries.size(),
-                seriesDoAno(porSerie.values()));
+                seriesDoAno(porSerie.values()),
+                estatisticasSeries(registrosSeries, porSerie.values()));
+    }
+
+    private SeriesStats estatisticasSeries(List<SeriesReview> registros, Collection<SerieDoAno> series) {
+        int episodios = 0;
+        int temporadas = 0;
+        int completas = 0;
+        int comTexto = 0;
+        int curtidos = 0;
+        int reassistidos = 0;
+        double somaNotas = 0;
+        int comNota = 0;
+        Map<LocalDate, List<SeriesReview>> porDia = new TreeMap<>();
+        for (SeriesReview r : registros) {
+            // temporada nula = a série inteira; episódio nulo = a temporada inteira
+            if (r.getSeasonNumber() == null) completas++;
+            else if (r.getEpisodeNumber() == null) temporadas++;
+            else episodios++;
+            if (r.getText() != null) comTexto++;
+            if (r.isLiked()) curtidos++;
+            if (r.isRewatch()) reassistidos++;
+            if (r.getRating() != null) {
+                somaNotas += r.getRating();
+                comNota++;
+            }
+            porDia.computeIfAbsent(r.getWatchedOn(), d -> new ArrayList<>()).add(r);
+        }
+
+        Map<String, Integer> porGenero = new HashMap<>();
+        Map<String, Integer> porCriador = new HashMap<>();
+        for (SerieDoAno s : series) {
+            for (String genero : s.series.getGenres()) porGenero.merge(genero, 1, Integer::sum);
+            if (s.series.getCreators() != null) {
+                // "Vince Gilligan, Peter Gould": cada nome conta uma vez por série
+                Set<String> criadores = new HashSet<>();
+                for (String nome : s.series.getCreators().split(",")) {
+                    if (!nome.isBlank()) criadores.add(nome.trim());
+                }
+                for (String nome : criadores) porCriador.merge(nome, 1, Integer::sum);
+            }
+        }
+
+        // a mais acompanhada: mais registros; empate fica com a que apareceu primeiro no ano
+        SerieDoAno maisVista = null;
+        for (SerieDoAno s : series) {
+            if (maisVista == null || s.registros > maisVista.registros) maisVista = s;
+        }
+
+        // o dia de maratona: mais registros num dia (empate fica com o primeiro do ano)
+        BingeDay maratona = null;
+        for (Map.Entry<LocalDate, List<SeriesReview>> dia : porDia.entrySet()) {
+            int total = dia.getValue().size();
+            if (total < MIN_REGISTROS_MARATONA || (maratona != null && total <= maratona.entries())) continue;
+            Map<Long, Integer> porSerieNoDia = new LinkedHashMap<>();
+            Map<Long, Series> serieDoId = new HashMap<>();
+            for (SeriesReview r : dia.getValue()) {
+                porSerieNoDia.merge(r.getSeries().getId(), 1, Integer::sum);
+                serieDoId.putIfAbsent(r.getSeries().getId(), r.getSeries());
+            }
+            Map.Entry<Long, Integer> principal = Collections.max(porSerieNoDia.entrySet(), Map.Entry.comparingByValue());
+            maratona = new BingeDay(dia.getKey(), total, new SeriesDTO(serieDoId.get(principal.getKey())), principal.getValue());
+        }
+
+        return new SeriesStats(
+                episodios,
+                temporadas,
+                completas,
+                comTexto,
+                curtidos,
+                reassistidos,
+                comNota == 0 ? null : Math.round(somaNotas / comNota * 10) / 10.0,
+                ranking(porGenero, TOP_GENEROS, 1),
+                ranking(porCriador, TOP_CRIADORES, MIN_SERIES_CRIADOR),
+                maisVista == null ? null : maisVista.paraDTO(),
+                maratona);
     }
 
     /** meses em que a pessoa registrou algum filme ou série, do mais recente para o mais antigo */
@@ -255,6 +335,10 @@ public class RetrospectiveService {
             curtida |= curtiu;
             registros++;
         }
+
+        private TopSeries paraDTO() {
+            return new TopSeries(new SeriesDTO(series), nota, curtida, registros);
+        }
     }
 
     // série do ano: maior nota, depois curtida, depois a mais acompanhada (mais registros), depois o nome
@@ -267,7 +351,7 @@ public class RetrospectiveService {
                 .thenComparing(s -> s.series.getName(), Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)));
         List<TopSeries> resultado = new ArrayList<>();
         for (SerieDoAno s : ordenadas.subList(0, Math.min(TOP_SERIES_ANO, ordenadas.size()))) {
-            resultado.add(new TopSeries(new SeriesDTO(s.series), s.nota, s.curtida, s.registros));
+            resultado.add(s.paraDTO());
         }
         return resultado;
     }

@@ -74,12 +74,19 @@ class RetrospectiveServiceTest {
         return s;
     }
 
-    private void registroSerie(Series serie, Double nota, boolean curtido, LocalDate dia) {
+    private SeriesReview registroSerie(Series serie, Double nota, boolean curtido, LocalDate dia) {
         SeriesReview r = new SeriesReview(user, serie);
         r.setRating(nota);
         r.setLiked(curtido);
         r.setWatchedOn(dia);
         series.add(r);
+        return r;
+    }
+
+    private void episodio(Series serie, int temporada, int episodio, LocalDate dia) {
+        SeriesReview r = registroSerie(serie, null, false, dia);
+        r.setSeasonNumber(temporada);
+        r.setEpisodeNumber(episodio);
     }
 
     private AnnualRetrospectiveDTO calcular() {
@@ -170,6 +177,59 @@ class RetrospectiveServiceTest {
     }
 
     @Test
+    void numerosDasSeriesSeparamEpisodioTemporadaESerieInteira() {
+        Series bear = serie("The Bear");
+        Series lost = serie("Lost");
+        for (int e = 1; e <= 4; e++) episodio(bear, 1, e, LocalDate.of(2026, 3, 14));
+        SeriesReview temporada = registroSerie(bear, 4.0, true, LocalDate.of(2026, 3, 20));
+        temporada.setSeasonNumber(2);
+        temporada.setText("Melhor temporada");
+        registroSerie(lost, 5.0, false, LocalDate.of(2026, 5, 1)).setRewatch(true);
+
+        AnnualRetrospectiveDTO.SeriesStats stats = calcular().seriesStats();
+
+        assertEquals(4, stats.episodes());
+        assertEquals(1, stats.seasons());
+        assertEquals(1, stats.completeSeries());
+        assertEquals(1, stats.reviewsCount());
+        assertEquals(1, stats.likesCount());
+        assertEquals(1, stats.rewatchCount());
+        assertEquals(4.5, stats.averageRating());
+        assertEquals("The Bear", stats.mostWatched().series().name());
+        assertEquals(5, stats.mostWatched().entries());
+        assertEquals(LocalDate.of(2026, 3, 14), stats.bingeDay().date());
+        assertEquals(4, stats.bingeDay().entries());
+        assertEquals("The Bear", stats.bingeDay().series().name());
+    }
+
+    @Test
+    void generosECriadoresContamSeriesENaoRegistros() {
+        Series bear = serie("The Bear");
+        bear.setGenres(List.of("Comédia", "Drama"));
+        bear.setCreators("Christopher Storer");
+        Series breaking = serie("Breaking Bad");
+        breaking.setGenres(List.of("Drama"));
+        breaking.setCreators("Vince Gilligan");
+        Series saul = serie("Better Call Saul");
+        saul.setGenres(List.of("Drama", "Crime"));
+        saul.setCreators("Vince Gilligan, Peter Gould");
+        for (int e = 1; e <= 10; e++) episodio(bear, 1, e, LocalDate.of(2026, 1, e));
+        registroSerie(breaking, null, false, LocalDate.of(2026, 2, 1));
+        registroSerie(saul, null, false, LocalDate.of(2026, 2, 2));
+
+        AnnualRetrospectiveDTO.SeriesStats stats = calcular().seriesStats();
+
+        // Drama em 3 séries vence Comédia, mesmo com The Bear tendo 10 registros
+        assertEquals("Drama", stats.topGenres().get(0).name());
+        assertEquals(3, stats.topGenres().get(0).count());
+        // só quem criou duas séries do ano entra
+        assertEquals(1, stats.topCreators().size());
+        assertEquals("Vince Gilligan", stats.topCreators().get(0).name());
+        // nenhum dia teve 3 registros
+        assertNull(stats.bingeDay());
+    }
+
+    @Test
     void anoSemRegistrosVoltaZerado() {
         AnnualRetrospectiveDTO retro = calcular();
 
@@ -178,6 +238,8 @@ class RetrospectiveServiceTest {
         assertNull(retro.firstFilm());
         assertTrue(retro.topSeries().isEmpty());
         assertEquals(12, retro.months().size());
+        assertNull(retro.seriesStats().mostWatched());
+        assertNull(retro.seriesStats().bingeDay());
     }
 
     @Test
