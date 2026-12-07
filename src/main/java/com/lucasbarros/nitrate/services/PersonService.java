@@ -78,7 +78,12 @@ public class PersonService {
             return resultados;
         }
         List<TmdbPersonSearchResponseDTO.Result> relevantes = new ArrayList<>();
-        for (TmdbPersonSearchResponseDTO.Result pessoa : tmdbClient.pesquisarPessoas(termo.trim()).getResults()) {
+        // como nos filmes: um erro de digitação ("scorcese") não zera a busca
+        List<TmdbPersonSearchResponseDTO.Result> encontradas = BuscaTolerante.pesquisar(termo.trim(),
+                t -> tmdbClient.pesquisarPessoas(t).getResults(),
+                TmdbPersonSearchResponseDTO.Result::getId,
+                pessoa -> List.of(Objects.requireNonNullElse(pessoa.getName(), "")));
+        for (TmdbPersonSearchResponseDTO.Result pessoa : encontradas) {
             // não filtramos por departamento: muitos diretores (ex.: James Gunn) estão como "Writing".
             if (relevante(pessoa)) relevantes.add(pessoa);
         }

@@ -105,6 +105,9 @@ public class SecurityConfig {
                         .requestMatchers("/series/reviews/invites/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/series/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/people/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/franchises/**").permitAll()
+                        // busca global: só dados do catálogo
+                        .requestMatchers(HttpMethod.GET, "/search").permitAll()
                         .requestMatchers("/users/me", "/users/me/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/users/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/reviews/*").permitAll() // recent, featured e /reviews/{id}

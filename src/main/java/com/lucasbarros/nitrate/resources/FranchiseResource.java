@@ -1,0 +1,29 @@
+package com.lucasbarros.nitrate.resources;
+
+import com.lucasbarros.nitrate.dto.FranchiseDTO;
+import com.lucasbarros.nitrate.dto.FranchiseSummaryDTO;
+import com.lucasbarros.nitrate.services.FranchiseService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+
+import java.text.Normalizer;
+import java.util.List;
+
+@RestController
+@RequestMapping("/franchises")
+public class FranchiseResource {
+
+    @Autowired
+    private FranchiseService franchiseService;
+
+    @GetMapping("/search")
+    public List<FranchiseSummaryDTO> pesquisar(@RequestParam(defaultValue = "") String q) {
+        return franchiseService.pesquisar(Normalizer.normalize(q, Normalizer.Form.NFC));
+    }
+
+    // a página da franquia ("toy-story"): todos os filmes da saga, em ordem de lançamento
+    @GetMapping("/{slug}")
+    public FranchiseDTO detalhe(@PathVariable String slug) {
+        return franchiseService.detalhe(slug);
+    }
+}

@@ -59,7 +59,10 @@ public class UserService {
         boolean outraPessoa = quemVe != null && !quemVe.getId().equals(user.getId());
         Boolean segue = outraPessoa ? socialService.segue(quemVe, user) : null;
         Boolean meSegue = outraPessoa ? socialService.segue(user, quemVe) : null;
-        return perfil(user, segue, meSegue, null, false);
+        UserProfileDTO dto = perfil(user, segue, meSegue, null, false);
+        // a dona vendo o próprio perfil: a aba de conquistas mostra a opção das relíquias
+        if (quemVe != null && !outraPessoa) dto.comReliquiasOcultas(user.isRelicsHidden());
+        return dto;
     }
 
     /** o próprio perfil (/users/me): sem os campos de seguir, com o acesso ao painel de admin e o e-mail */
@@ -90,7 +93,7 @@ public class UserService {
                     .findFirstByUserAndPurposeAndExpiresAtAfterOrderByCreatedAtDesc(user, EmailToken.Purpose.CHANGE, Instant.now())
                     .map(EmailToken::getNewEmail)
                     .orElse(null);
-            dto.comConta(user.isEmailVerified(), pendente);
+            dto.comConta(user.isEmailVerified(), pendente).comReliquiasOcultas(user.isRelicsHidden());
         }
         return dto;
     }

@@ -88,11 +88,17 @@ public class SeriesService {
 
     // sem @Transactional para não segurar uma conexão do banco enquanto espera o TMDB
     public List<SeriesSearchResultDTO> pesquisar(String termo) {
+        List<TmdbTvSummaryDTO> encontradas = pesquisarNoTmdb(termo);
+        return encontradas.isEmpty() ? List.of() : comIdsLocais(encontradas);
+    }
+
+    /** as séries que o TMDB acha para o termo, sem os ids locais (a busca global junta tudo numa consulta só) */
+    public List<TmdbTvSummaryDTO> pesquisarNoTmdb(String termo) {
         if (termo == null || termo.trim().length() < TERMO_MIN) return List.of();
-        return comIdsLocais(BuscaTolerante.pesquisar(termo.trim(),
+        return BuscaTolerante.pesquisar(termo.trim(),
                 t -> tmdbClient.pesquisarSeries(t).getResults(),
                 TmdbTvSummaryDTO::getId,
-                resumo -> Arrays.asList(resumo.getName(), resumo.getOriginalName())));
+                resumo -> Arrays.asList(resumo.getName(), resumo.getOriginalName()));
     }
 
     public List<SeriesSearchResultDTO> emAlta() {

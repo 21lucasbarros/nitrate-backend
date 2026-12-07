@@ -15,15 +15,26 @@ public class MovieSearchResultDTO {
     private Double rating;
 
     public MovieSearchResultDTO(TmdbMovieSummaryDTO resumo, Movie local) {
+        this(resumo.getId(), resumo.getTitle(), ano(resumo.getReleaseDate()), resumo.getPosterPath(),
+                resumo.getOverview(), resumo.getVoteAverage(), local);
+    }
+
+    /** um filme que não veio da busca do TMDB (da filmografia de alguém, da coleção de uma franquia, do banco) */
+    public MovieSearchResultDTO(Long tmdbId, String title, Integer releaseYear, String posterPath, String overview,
+                                Double rating, Movie local) {
         this.id = local == null ? null : local.getId();
         this.slug = local == null ? null : local.getSlug();
-        this.tmdbId = resumo.getId();
-        this.title = resumo.getTitle();
-        this.posterPath = resumo.getPosterPath();
-        this.overview = resumo.getOverview();
-        this.rating = resumo.getVoteAverage();
-        String data = resumo.getReleaseDate();
-        this.releaseYear = data != null && data.length() >= 4 ? Integer.valueOf(data.substring(0, 4)) : null;
+        this.tmdbId = tmdbId;
+        this.title = title;
+        this.releaseYear = releaseYear;
+        this.posterPath = posterPath;
+        this.overview = overview;
+        this.rating = rating;
+    }
+
+    /** "2014-11-05" → 2014; nulo se a data vier vazia */
+    public static Integer ano(String data) {
+        return data != null && data.length() >= 4 ? Integer.valueOf(data.substring(0, 4)) : null;
     }
 
     public Long getId() { return id; }

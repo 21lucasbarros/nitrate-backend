@@ -134,14 +134,10 @@ public class MovieService {
     // sem @Transactional para não segurar uma conexão do banco enquanto espera o TMDB
     public List<MovieSearchResultDTO> pesquisar(String termo) {
         List<MovieSearchResultDTO> resultados = new ArrayList<>();
-        if (termo == null || termo.trim().length() < TERMO_MIN) {
+        List<TmdbMovieSummaryDTO> encontrados = pesquisarNoTmdb(termo);
+        if (encontrados.isEmpty()) {
             return resultados;
         }
-
-        List<TmdbMovieSummaryDTO> encontrados = BuscaTolerante.pesquisar(termo.trim(),
-                t -> tmdbClient.pesquisarFilmes(t).getResults(),
-                TmdbMovieSummaryDTO::getId,
-                resumo -> Arrays.asList(resumo.getTitle(), resumo.getOriginalTitle()));
 
         List<Long> tmdbIds = new ArrayList<>();
         for (TmdbMovieSummaryDTO resumo : encontrados) {
@@ -156,6 +152,17 @@ public class MovieService {
             resultados.add(new MovieSearchResultDTO(resumo, localPorTmdbId.get(resumo.getId())));
         }
         return resultados;
+    }
+
+    /** os filmes que o TMDB acha para o termo, sem os ids locais (a busca global junta tudo numa consulta só) */
+    public List<TmdbMovieSummaryDTO> pesquisarNoTmdb(String termo) {
+        if (termo == null || termo.trim().length() < TERMO_MIN) {
+            return List.of();
+        }
+        return BuscaTolerante.pesquisar(termo.trim(),
+                t -> tmdbClient.pesquisarFilmes(t).getResults(),
+                TmdbMovieSummaryDTO::getId,
+                resumo -> Arrays.asList(resumo.getTitle(), resumo.getOriginalTitle()));
     }
 
     // trava por filme: duas requisições simultâneas para o mesmo filme não podem importar em dobro

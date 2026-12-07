@@ -39,6 +39,8 @@ public class UserProfileDTO {
     private String pendingEmail;
     // fundo escolhido para o topo do perfil; nulo = o front usa a cena do primeiro favorito
     private Cover cover;
+    // se a conta tirou todas as relíquias do perfil: só para a dona (no /users/me e no próprio perfil), nulo nos outros
+    private Boolean relicsHidden;
 
     // x e y: o enquadramento, de 0 a 100; nulos = o padrão do front
     public record Cover(String path, Long tmdbId, String title, Integer year, Integer x, Integer y) {}
@@ -94,6 +96,12 @@ public class UserProfileDTO {
     public String getPendingEmail() { return pendingEmail; }
     public long getSeriesCount() { return seriesCount; }
     public long getSeriesWatchlistCount() { return seriesWatchlistCount; }
+    public Boolean getRelicsHidden() { return relicsHidden; }
+
+    public UserProfileDTO comReliquiasOcultas(boolean relicsHidden) {
+        this.relicsHidden = relicsHidden;
+        return this;
+    }
 
     public UserProfileDTO comConta(boolean emailVerified, String pendingEmail) {
         this.emailVerified = emailVerified;

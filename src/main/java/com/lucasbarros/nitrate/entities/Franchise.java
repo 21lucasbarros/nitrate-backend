@@ -18,12 +18,25 @@ public class Franchise implements Serializable {
     @Column(nullable = false, unique = true)
     private String name;
 
+    // endereço da página ("toy-story"); o índice único vem do V4
+    @Column(length = 120)
+    private String slug;
+
+    // a coleção do TMDB, com todos os filmes da saga; nula até alguém abrir a página (ver FranchiseService)
+    @Column(name = "tmdb_collection_id")
+    private Long tmdbCollectionId;
+
     public Franchise() {
     }
 
     public Franchise(String name) {
         this.name = name;
     }
+
+    public String getSlug() { return slug; }
+    public void setSlug(String slug) { this.slug = slug; }
+    public Long getTmdbCollectionId() { return tmdbCollectionId; }
+    public void setTmdbCollectionId(Long tmdbCollectionId) { this.tmdbCollectionId = tmdbCollectionId; }
 
     public Long getId() {
         return id;

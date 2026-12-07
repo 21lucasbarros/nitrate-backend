@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -15,6 +16,11 @@ public interface UserAchievementRepository extends JpaRepository<UserAchievement
     List<UserAchievement> findByUserAndHiddenFalseOrderByAchievedAtDesc(User user);
     List<UserAchievement> findAllByOrderByAchievedAtDesc();
     Optional<UserAchievement> findByUserAndTypeAndPersonTmdbId(User user, String type, Long personTmdbId);
+
+    // raridade das relíquias: quantas contas têm cada uma. Linhas: [String type, Long personTmdbId, Long contas]
+    @Query("select a.type, a.personTmdbId, count(a) from UserAchievement a " +
+            "where a.type in :types and a.personTmdbId in :ids group by a.type, a.personTmdbId")
+    List<Object[]> contarPorAssunto(@Param("types") Collection<String> types, @Param("ids") Collection<Long> ids);
 
     @Modifying
     @Query("delete from UserAchievement a where a.user = :user")

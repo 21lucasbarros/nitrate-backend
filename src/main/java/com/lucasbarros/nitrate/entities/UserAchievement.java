@@ -25,6 +25,20 @@ public class UserAchievement implements Serializable {
     public static final String MAIOR_FAN = "MAIOR_FAN";
     // maior fã de uma conta do Nitrate; o id guardado em personTmdbId é o do usuário
     public static final String MAIOR_FAN_USUARIO = "MAIOR_FAN_USUARIO";
+    // todos os filmes lançados de uma franquia; personTmdbId é o id da coleção no TMDB, o nome é o
+    // da franquia ("Toy Story") e personProfilePath o pôster da coleção
+    public static final String FRANQUIA_COMPLETA = "FRANQUIA_COMPLETA";
+    // relíquia secreta de uma franquia (ver ReliquiaSecreta), com um critério além de ver tudo; os
+    // campos são os mesmos da FRANQUIA_COMPLETA, e `films` é quantos filmes o critério pede
+    public static final String RELIQUIA_SECRETA = "RELIQUIA_SECRETA";
+    // todos os filmes de uma era da franquia (ver Eras: o 007 de Daniel Craig). Aqui o assunto é o
+    // ator (personTmdbId, nome e foto dele) e a franquia fica em franchiseTmdbId
+    public static final String ERA_COMPLETA = "ERA_COMPLETA";
+
+    /** as conquistas de franquia, que o perfil chama de relíquias */
+    public static boolean ehReliquia(String type) {
+        return FRANQUIA_COMPLETA.equals(type) || RELIQUIA_SECRETA.equals(type) || ERA_COMPLETA.equals(type);
+    }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -50,6 +64,10 @@ public class UserAchievement implements Serializable {
     private String subjectUsername;
     private String subjectAvatar;
 
+    // só na ERA_COMPLETA: a coleção do TMDB da franquia (nas outras relíquias ela já é o personTmdbId)
+    @Column(name = "franchise_tmdb_id")
+    private Long franchiseTmdbId;
+
     @Column(nullable = false)
     private int films;
 
@@ -69,6 +87,18 @@ public class UserAchievement implements Serializable {
         this.personName = personName;
         this.personProfilePath = personProfilePath;
         this.films = films;
+    }
+
+    /** era completa de uma franquia: o ator é o assunto, e a franquia vai junto */
+    public static UserAchievement era(User user, Long colecao, Long atorTmdbId, String ator, String fotoPath, int films) {
+        UserAchievement conquista = new UserAchievement(user, ERA_COMPLETA, atorTmdbId, ator, fotoPath, films);
+        conquista.franchiseTmdbId = colecao;
+        return conquista;
+    }
+
+    /** a coleção do TMDB de uma relíquia: na de era fica à parte, nas outras é o próprio assunto */
+    public Long colecao() {
+        return ERA_COMPLETA.equals(type) ? franchiseTmdbId : personTmdbId;
     }
 
     /** conquista de maior fã de outra conta do Nitrate (nome e foto copiados na hora) */

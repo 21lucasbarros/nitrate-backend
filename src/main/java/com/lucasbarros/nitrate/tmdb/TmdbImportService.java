@@ -2,6 +2,7 @@ package com.lucasbarros.nitrate.tmdb;
 
 import com.lucasbarros.nitrate.entities.*;
 import com.lucasbarros.nitrate.repositories.*;
+import com.lucasbarros.nitrate.services.FranchiseService;
 import com.lucasbarros.nitrate.services.MovieSlugService;
 import com.lucasbarros.nitrate.services.exceptions.ResourceNotFoundException;
 import com.lucasbarros.nitrate.tmdb.dto.*;
@@ -25,6 +26,7 @@ public class TmdbImportService {
     @Autowired private GenreRepository genreRepository;
     @Autowired private FranchiseRepository franchiseRepository;
     @Autowired private MovieSlugService movieSlugService;
+    @Autowired private FranchiseService franchiseService;
 
     private Map<String, Director> diretoresCache = new Hashtable<>();
     private Map<String, Actor> atoresCache = new HashMap<>();
@@ -104,7 +106,7 @@ public class TmdbImportService {
 
     private Franchise extrairFranquia(TmdbMovieDetailDTO detalhe) {
         if (detalhe.getBelongsToCollection() == null) return null;
-        return obterOuCriarFranquia(detalhe.getBelongsToCollection().getName());
+        return obterOuCriarFranquia(detalhe.getBelongsToCollection());
     }
 
     private Integer extrairAno(String releaseDate) {
@@ -164,9 +166,16 @@ public class TmdbImportService {
         return g;
     }
 
-    private Franchise obterOuCriarFranquia(String nome) {
+    // franquia nova já sai com o id da coleção e o endereço da página
+    private Franchise obterOuCriarFranquia(TmdbCollectionDTO colecao) {
+        String nome = colecao.getName();
         if (franquiasCache.containsKey(nome)) return franquiasCache.get(nome);
-        Franchise f = franchiseRepository.findByName(nome).orElseGet(() -> franchiseRepository.save(new Franchise(nome)));
+        Franchise f = franchiseRepository.findByName(nome).orElseGet(() -> {
+            Franchise nova = franchiseRepository.save(new Franchise(nome));
+            nova.setTmdbCollectionId(colecao.getId());
+            franchiseService.atribuirSlug(nova);
+            return franchiseRepository.save(nova);
+        });
         franquiasCache.put(nome, f);
         return f;
     }

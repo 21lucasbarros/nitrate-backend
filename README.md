@@ -349,6 +349,8 @@ O schema é versionado com Flyway, em `src/main/resources/db/migration`. Em prod
 
 Recomendado no Postgres: um papel dono das tabelas, usado só para as migrations, e um papel da aplicação com apenas `SELECT/INSERT/UPDATE/DELETE`. Também vale conferir, uma vez, se existem contas com o mesmo e-mail em maiúsculas e minúsculas (ver o comentário em `V3__confirmacao_de_email.sql`): a migração não falha nesse caso, mas só cria o índice único `ux_user_email_lower` quando não há duplicatas.
 
+A busca global (`GET /search`, ver `SearchService`) usa as extensões `unaccent` e `pg_trgm`, criadas pelo `V7__busca_global.sql` no schema `public`: o papel que roda as migrations precisa poder criar extensões (na Neon, o dono do banco pode). O `V7` também cria a função `busca_normalizar` e os índices de trigramas dos nomes de filmes, séries, franquias e gêneros.
+
 ### Backup
 
 O workflow `Backup` (`.github/workflows/backup.yml`) roda todo dia às 3h (Brasília): faz o `pg_dump`, criptografa com [age](https://github.com/FiloSottile/age) e guarda como artifact por 30 dias. O repositório é público, então o dump nunca sai do runner sem criptografia; a chave privada fica só com o dono, fora do GitHub.

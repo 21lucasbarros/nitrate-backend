@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.tmdb;
 
+import com.lucasbarros.nitrate.tmdb.dto.TmdbCollectionDetailDTO;
 import com.lucasbarros.nitrate.tmdb.dto.TmdbMovieDetailDTO;
 import com.lucasbarros.nitrate.tmdb.dto.TmdbMovieImagesDTO;
 import com.lucasbarros.nitrate.tmdb.dto.TmdbPersonDetailDTO;
@@ -174,6 +175,18 @@ public class TmdbClient {
                         .build(personId))
                 .retrieve()
                 .body(TmdbPersonDetailDTO.class);
+    }
+
+    /** uma coleção (saga) com todos os filmes, inclusive os anunciados: a página da franquia */
+    public TmdbCollectionDetailDTO buscarColecao(Long collectionId) {
+        return restClient().get()
+                .uri(uriBuilder -> uriBuilder
+                        .path("/collection/{id}")
+                        .queryParam("api_key", properties.getApiKey())
+                        .queryParam("language", "pt-BR")
+                        .build(collectionId))
+                .retrieve()
+                .body(TmdbCollectionDetailDTO.class);
     }
 
     public TmdbReleaseDatesDTO buscarDatasDeLancamento(Long tmdbId) {

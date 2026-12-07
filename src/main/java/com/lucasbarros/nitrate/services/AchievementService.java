@@ -3,6 +3,9 @@ package com.lucasbarros.nitrate.services;
 import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.AchievementDTO;
 import com.lucasbarros.nitrate.dto.AdminAchievementAwardDTO;
+import com.lucasbarros.nitrate.dto.FranchiseProgressDTO;
+import com.lucasbarros.nitrate.entities.Franchise;
+import com.lucasbarros.nitrate.repositories.FranchiseRepository;
 import com.lucasbarros.nitrate.dto.MovieCreditsDTO;
 import com.lucasbarros.nitrate.dto.PersonProgressDTO;
 import com.lucasbarros.nitrate.dto.UserSummaryDTO;
@@ -24,15 +27,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.text.Normalizer;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Conquistas do perfil. A principal é a filmografia completa: ter visto todos os filmes já
  * lançados de um diretor ou ator (os mesmos que a página da pessoa mostra). Para os superfãs
- * escolhidos a dedo, completar a filmografia vale a conquista "Maior fã", com card especial.
- * Confere ao abrir a página da pessoa e, em segundo plano, depois de registrar um filme (direção
- * e elenco principal). O admin também pode conceder a "Maior fã" à mão pelo painel.
+ * escolhidos a dedo, completar a filmografia vale a conquista "Maior fã", com card especial. Ver
+ * todos os filmes lançados de uma franquia (coleção do TMDB) vale a "Franquia completa", que o
+ * perfil chama de relíquia; algumas franquias têm também uma relíquia secreta (ReliquiaSecreta).
+ * Confere ao abrir a página da pessoa ou da franquia e, em segundo plano, depois de registrar um
+ * filme (a franquia dele, a direção e o elenco principal). O admin também pode conceder a "Maior
+ * fã" à mão pelo painel.
  */
 @Service
 public class AchievementService {
@@ -41,8 +50,12 @@ public class AchievementService {
 
     // com um ou dois filmes lançados, "viu tudo" não diz nada
     public static final int MINIMO_FILMES = 5;
+    // numa franquia, dois já são uma saga (Duna, Blade Runner); um filme sozinho não
+    public static final int MINIMO_FILMES_FRANQUIA = 2;
     // depois de registrar um filme, quantos do elenco conferir (cada um é uma filmografia do TMDB)
     private static final int ELENCO_CONFERIDO = 5;
+    // o dia de um registro sem data de quando viu (relíquias secretas que pedem o dia)
+    private static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
 
     // superfãs (nome como no TMDB, sem acento e em minúsculas): completar a filmografia deles dá
     // a conquista "Maior fã" em vez da comum. Para incluir outro, basta acrescentar o nome aqui.
@@ -56,6 +69,8 @@ public class AchievementService {
     @Autowired private PersonSlugService personSlugService;
     @Autowired private MovieService movieService;
     @Autowired private SegundoPlano segundoPlano;
+    @Autowired private FranchiseService franchiseService;
+    @Autowired private FranchiseRepository franchiseRepository;
 
     // conferências esperando na fila, por conta: os filmes registrados desde que a da conta foi
     // agendada. No máximo uma por conta na fila; um registro novo só soma o filme a ela
@@ -95,6 +110,114 @@ public class AchievementService {
         String slug = personSlugService.slug(pessoa.getId(), pessoa.getName());
         return new PersonProgressDTO(vistos, lancados.size(), conquista.map(c -> new AchievementDTO(c, slug)).orElse(null),
                 assistidos, seriesAssistidas(user, pessoa));
+    }
+
+    /** página da franquia: quanto você já viu e, se chegou a 100%, a conquista (criada aqui na hora) */
+    public FranchiseProgressDTO progressoNaFranquia(User user, String slug) {
+        return progressoNaFranquia(user, franchiseService.porSlug(slug));
+    }
+
+    private FranchiseProgressDTO progressoNaFranquia(User user, Franchise franquia) {
+        FranchiseService.Saga saga = franchiseService.saga(franquia);
+        Set<Long> lancados = saga.lancados();
+        Set<Long> todos = saga.tmdbIds();
+        Set<Long> assistidos = todos.isEmpty() ? Set.of() : new LinkedHashSet<>(reviewRepository.findTmdbIdsAssistidos(user, todos));
+        int vistos = (int) lancados.stream().filter(assistidos::contains).count();
+
+        Long colecao = saga.colecao().getId();
+        Optional<UserAchievement> conquista = achievementRepository
+                .findByUserAndTypeAndPersonTmdbId(user, UserAchievement.FRANQUIA_COMPLETA, colecao);
+        if (conquista.isEmpty() && lancados.size() >= MINIMO_FILMES_FRANQUIA && vistos == lancados.size()) {
+            conquista = Optional.of(concederReliquia(user, UserAchievement.FRANQUIA_COMPLETA, saga, lancados.size()));
+        }
+        Optional<UserAchievement> secreta = reliquiaSecreta(user, saga, assistidos);
+        List<AchievementDTO> eras = reliquiasDeEra(user, saga, assistidos).stream()
+                .map(c -> new AchievementDTO(c, franquia.getSlug()))
+                .toList();
+        return new FranchiseProgressDTO(vistos, lancados.size(),
+                conquista.map(c -> new AchievementDTO(c, franquia.getSlug())).orElse(null),
+                secreta.map(c -> new AchievementDTO(c, franquia.getSlug())).orElse(null),
+                eras, assistidos, seriesAssistidas(user, franquia));
+    }
+
+    /**
+     * As eras da franquia que você completou (ver Eras): todos os filmes já lançados de um ator no
+     * papel. A busca do elenco pode falhar sem derrubar o resto do progresso.
+     */
+    private List<UserAchievement> reliquiasDeEra(User user, FranchiseService.Saga saga, Set<Long> assistidos) {
+        List<Eras.Era> eras;
+        try {
+            eras = franchiseService.eras(saga);
+        } catch (Exception e) {
+            log.warn("Falha ao montar as eras da franquia {}: {}", saga.franquia().getSlug(), e.getMessage());
+            return List.of();
+        }
+        Long colecao = saga.colecao().getId();
+        Set<Long> lancados = saga.lancados();
+        List<UserAchievement> conquistas = new ArrayList<>();
+        for (Eras.Era era : eras) {
+            Eras.Ator ator = era.ator();
+            if (ator == null) continue;
+            Optional<UserAchievement> conquista = achievementRepository
+                    .findByUserAndTypeAndPersonTmdbId(user, UserAchievement.ERA_COMPLETA, ator.tmdbId())
+                    .filter(c -> colecao.equals(c.colecao()));
+            List<Long> daEra = era.filmes().stream().filter(lancados::contains).toList();
+            if (conquista.isEmpty() && !daEra.isEmpty() && assistidos.containsAll(daEra)) {
+                try {
+                    conquista = Optional.of(achievementRepository.save(UserAchievement.era(user, colecao, ator.tmdbId(),
+                            ator.nome(), ator.fotoPath(), daEra.size())));
+                } catch (DataIntegrityViolationException e) {
+                    // a conferência em segundo plano e a página chegaram juntas: fica a que entrou primeiro
+                    conquista = achievementRepository.findByUserAndTypeAndPersonTmdbId(user, UserAchievement.ERA_COMPLETA, ator.tmdbId());
+                }
+            }
+            conquista.ifPresent(conquistas::add);
+        }
+        return conquistas;
+    }
+
+    /** a relíquia secreta da franquia, se ela tem uma: a que já foi conquistada ou, se cumpriu agora, a nova */
+    private Optional<UserAchievement> reliquiaSecreta(User user, FranchiseService.Saga saga, Set<Long> assistidos) {
+        Long colecao = saga.colecao().getId();
+        Optional<ReliquiaSecreta> reliquia = ReliquiaSecreta.daColecao(colecao);
+        if (reliquia.isEmpty()) return Optional.empty();
+        Optional<UserAchievement> conquista = achievementRepository
+                .findByUserAndTypeAndPersonTmdbId(user, UserAchievement.RELIQUIA_SECRETA, colecao);
+        // sem nenhum filme visto não há o que conferir (e poupa a consulta dos registros)
+        if (conquista.isPresent() || assistidos.isEmpty()) return conquista;
+
+        List<Long> lancados = new ArrayList<>(saga.lancados());
+        List<ReliquiaSecreta.Registro> registros = new ArrayList<>();
+        for (Object[] linha : reviewRepository.findRegistros(user, assistidos)) {
+            LocalDate dia = linha[2] != null ? (LocalDate) linha[2]
+                    : linha[3] != null ? LocalDate.ofInstant((Instant) linha[3], FUSO) : null;
+            registros.add(new ReliquiaSecreta.Registro((Long) linha[0], (Double) linha[1], dia, Boolean.TRUE.equals(linha[4])));
+        }
+        if (!reliquia.get().cumpre(lancados, registros)) return Optional.empty();
+        return Optional.of(concederReliquia(user, UserAchievement.RELIQUIA_SECRETA, saga, reliquia.get().filmes(lancados)));
+    }
+
+    private UserAchievement concederReliquia(User user, String tipo, FranchiseService.Saga saga, int filmes) {
+        Long colecao = saga.colecao().getId();
+        try {
+            return achievementRepository.save(new UserAchievement(user, tipo, colecao,
+                    saga.nome(), saga.colecao().getPosterPath(), filmes));
+        } catch (DataIntegrityViolationException e) {
+            // a conferência em segundo plano e a página chegaram juntas: fica a que entrou primeiro
+            return achievementRepository.findByUserAndTypeAndPersonTmdbId(user, tipo, colecao).orElseThrow(() -> e);
+        }
+    }
+
+    /** séries da franquia que você registrou; só marcam o pôster (a busca de séries pode falhar sem derrubar o resto) */
+    private Set<Long> seriesAssistidas(User user, Franchise franquia) {
+        try {
+            Set<Long> tmdbIds = new HashSet<>();
+            franchiseService.series(franquia).forEach(s -> tmdbIds.add(s.tmdbId()));
+            return tmdbIds.isEmpty() ? Set.of() : new LinkedHashSet<>(seriesReviewRepository.findTmdbIdsAssistidos(user, tmdbIds));
+        } catch (Exception e) {
+            log.warn("Falha ao buscar as séries da franquia {}: {}", franquia.getSlug(), e.getMessage());
+            return Set.of();
+        }
     }
 
     /** séries do elenco que você registrou; não entram no progresso nem nas conquistas, só marcam o pôster */
@@ -158,6 +281,12 @@ public class AchievementService {
 
     private void conferir(User user, Long movieId) {
         try {
+            Optional<Franchise> franquia = franchiseService.doFilme(movieId);
+            if (franquia.isPresent()) progressoNaFranquia(user, franquia.get());
+        } catch (Exception e) {
+            log.warn("Falha ao conferir a franquia do filme {}: {}", movieId, e.getMessage());
+        }
+        try {
             MovieCreditsDTO creditos = movieService.creditos(movieId);
             Set<Long> pessoas = new LinkedHashSet<>();
             creditos.directors().forEach(p -> pessoas.add(p.tmdbId()));
@@ -174,7 +303,10 @@ public class AchievementService {
         }
     }
 
-    /** aba Conquistas: a dona vê também as que tirou do perfil; quem visita, só as visíveis */
+    /**
+     * aba Conquistas: a dona vê também as que tirou do perfil; quem visita, só as visíveis (e
+     * nenhuma relíquia, se a conta tirou todas do perfil). As relíquias vêm com a raridade.
+     */
     @Transactional(readOnly = true)
     public List<AchievementDTO> doUsuario(String username, User quemVe) {
         User user = userRepository.findFirstByUsernameIgnoreCase(Objects.requireNonNullElse(username, "").trim())
@@ -183,26 +315,80 @@ public class AchievementService {
         List<UserAchievement> conquistas = dona
                 ? achievementRepository.findByUserOrderByAchievedAtDesc(user)
                 : achievementRepository.findByUserAndHiddenFalseOrderByAchievedAtDesc(user);
-        Map<Long, String> nomes = new HashMap<>();
-        conquistas.stream().filter(c -> c.getSubjectUsername() == null)
-                .forEach(c -> nomes.put(c.getPersonTmdbId(), c.getPersonName()));
-        Map<Long, String> slugs = personSlugService.slugs(nomes);
+        if (!dona && user.isRelicsHidden()) {
+            conquistas = conquistas.stream().filter(c -> !UserAchievement.ehReliquia(c.getType())).toList();
+        }
+        Map<Long, String> enderecos = enderecos(conquistas);
+        Map<String, Double> raridades = raridades(conquistas);
         return conquistas.stream()
-                .map(c -> new AchievementDTO(c, c.getSubjectUsername() == null ? slugs.get(c.getPersonTmdbId()) : null))
+                .map(c -> new AchievementDTO(c, enderecos.get(c.getId())).comRaridade(raridades.get(chave(c))))
                 .toList();
+    }
+
+    /** a porcentagem das contas que têm cada relíquia, pela chave tipo:coleção */
+    private Map<String, Double> raridades(List<UserAchievement> conquistas) {
+        Set<Long> colecoes = new HashSet<>();
+        conquistas.stream().filter(c -> UserAchievement.ehReliquia(c.getType())).forEach(c -> colecoes.add(c.getPersonTmdbId()));
+        if (colecoes.isEmpty()) return Map.of();
+        long contas = Math.max(1, userRepository.count());
+        Map<String, Double> raridades = new HashMap<>();
+        // na de era o assunto é o ator: a raridade é por ator
+        List<String> tipos = List.of(UserAchievement.FRANQUIA_COMPLETA, UserAchievement.RELIQUIA_SECRETA, UserAchievement.ERA_COMPLETA);
+        for (Object[] linha : achievementRepository.contarPorAssunto(tipos, colecoes)) {
+            raridades.put(linha[0] + ":" + linha[1], 100.0 * (Long) linha[2] / contas);
+        }
+        return raridades;
+    }
+
+    private static String chave(UserAchievement c) {
+        return c.getType() + ":" + c.getPersonTmdbId();
+    }
+
+    /** tira todas as relíquias do perfil de uma vez (ou mostra de novo); as tiradas uma a uma continuam tiradas */
+    @Transactional
+    public boolean definirVisibilidadeDasReliquias(User eu, boolean ocultas) {
+        // o principal do token é uma cópia desanexada: atualiza a linha do banco
+        User salvo = userRepository.findById(eu.getId()).orElseThrow();
+        salvo.setRelicsHidden(ocultas);
+        return ocultas;
+    }
+
+    /**
+     * O endereço do assunto de cada conquista, pelo id dela: o slug da pessoa ou o da franquia.
+     * Contas do Nitrate ficam de fora (o link usa o @).
+     */
+    private Map<Long, String> enderecos(List<UserAchievement> conquistas) {
+        Map<Long, String> nomes = new HashMap<>();
+        Set<Long> colecoes = new HashSet<>();
+        for (UserAchievement c : conquistas) {
+            if (c.getSubjectUsername() != null) continue;
+            if (UserAchievement.ehReliquia(c.getType())) colecoes.add(c.colecao());
+            else nomes.put(c.getPersonTmdbId(), c.getPersonName());
+        }
+        Map<Long, String> pessoas = nomes.isEmpty() ? Map.of() : personSlugService.slugs(nomes);
+        Map<Long, String> franquias = new HashMap<>();
+        if (!colecoes.isEmpty()) {
+            franchiseRepository.findByTmdbCollectionIdIn(colecoes)
+                    .forEach(f -> franquias.putIfAbsent(f.getTmdbCollectionId(), f.getSlug()));
+        }
+        Map<Long, String> enderecos = new HashMap<>();
+        for (UserAchievement c : conquistas) {
+            if (c.getSubjectUsername() != null) continue;
+            String slug = UserAchievement.ehReliquia(c.getType())
+                    ? franquias.get(c.colecao())
+                    : pessoas.get(c.getPersonTmdbId());
+            if (slug != null) enderecos.put(c.getId(), slug);
+        }
+        return enderecos;
     }
 
     /** painel: todas as conquistas concedidas, da mais recente para a mais antiga */
     @Transactional(readOnly = true)
     public List<AdminAchievementAwardDTO> todas() {
         List<UserAchievement> conquistas = achievementRepository.findAllByOrderByAchievedAtDesc();
-        Map<Long, String> nomes = new HashMap<>();
-        conquistas.stream().filter(c -> c.getSubjectUsername() == null)
-                .forEach(c -> nomes.put(c.getPersonTmdbId(), c.getPersonName()));
-        Map<Long, String> slugs = personSlugService.slugs(nomes);
+        Map<Long, String> enderecos = enderecos(conquistas);
         return conquistas.stream()
-                .map(c -> new AdminAchievementAwardDTO(new UserSummaryDTO(c.getUser()),
-                        new AchievementDTO(c, c.getSubjectUsername() == null ? slugs.get(c.getPersonTmdbId()) : null)))
+                .map(c -> new AdminAchievementAwardDTO(new UserSummaryDTO(c.getUser()), new AchievementDTO(c, enderecos.get(c.getId()))))
                 .toList();
     }
 
@@ -260,10 +446,6 @@ public class AchievementService {
             throw new ForbiddenException("Você só pode alterar as suas próprias conquistas.");
         }
         conquista.setHidden(oculta);
-        String slug = conquista.getSubjectUsername() != null
-                ? null
-                : personSlugService.slugs(Map.of(conquista.getPersonTmdbId(), conquista.getPersonName()))
-                        .get(conquista.getPersonTmdbId());
-        return new AchievementDTO(conquista, slug);
+        return new AchievementDTO(conquista, enderecos(List.of(conquista)).get(conquista.getId()));
     }
 }

@@ -17,6 +17,7 @@ public class MovieDTO implements Serializable {
     private Double rating;
     private String director;
     private String franchise;
+    private String franchiseSlug; // endereço da página da franquia ("toy-story")
     private List<String> genres = new ArrayList<>();
     private String slug;
     private String posterPath;
@@ -43,6 +44,7 @@ public class MovieDTO implements Serializable {
         }
         if(entity.getFranchise() != null) {
             franchise = entity.getFranchise().getName();
+            franchiseSlug = entity.getFranchise().getSlug();
         }
         for(Genre genero : entity.getGenres()) {
             genres.add(genero.getName());
@@ -95,6 +97,10 @@ public class MovieDTO implements Serializable {
 
     public void setFranchise(String franchise) {
         this.franchise = franchise;
+    }
+
+    public String getFranchiseSlug() {
+        return franchiseSlug;
     }
 
     public List<String> getGenres() {

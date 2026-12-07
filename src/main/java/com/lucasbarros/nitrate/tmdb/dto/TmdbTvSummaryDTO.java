@@ -3,6 +3,9 @@ package com.lucasbarros.nitrate.tmdb.dto;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** uma série nos resultados de busca e nas listas do TMDB (/search/tv, /trending/tv...) */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class TmdbTvSummaryDTO {
@@ -42,4 +45,11 @@ public class TmdbTvSummaryDTO {
     public void setVoteCount(int voteCount) { this.voteCount = voteCount; }
     public String getOriginalName() { return originalName; }
     public void setOriginalName(String originalName) { this.originalName = originalName; }
+
+    // gêneros de TV do TMDB (ex.: 10764 = Reality), para separar séries de programas
+    @JsonProperty("genre_ids")
+    private List<Integer> genreIds = new ArrayList<>();
+
+    public List<Integer> getGenreIds() { return genreIds; }
+    public void setGenreIds(List<Integer> genreIds) { this.genreIds = genreIds == null ? new ArrayList<>() : genreIds; }
 }

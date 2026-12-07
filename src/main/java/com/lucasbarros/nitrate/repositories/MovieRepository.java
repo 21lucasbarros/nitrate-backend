@@ -27,6 +27,20 @@ public interface MovieRepository extends JpaRepository<Movie, Long> {
     List<String> findAllSlugs();
     List<Movie> findByTmdbIdIn(Collection<Long> tmdbIds);
 
+    // busca global (V7): os filmes do catálogo cujo título contém o termo ou se parece com ele, sem
+    // acento nem caixa. Completa a busca do TMDB (e a substitui se ele estiver fora)
+    @Query(value = """
+            select m.* from tb_movie m
+            where m.tmdb_id is not null
+              and (busca_normalizar(m.title) like '%' || busca_normalizar(:termo) || '%'
+                   or busca_normalizar(:termo) <% busca_normalizar(m.title))
+            order by word_similarity(busca_normalizar(:termo), busca_normalizar(m.title)) desc, length(m.title), m.id
+            limit :limite""", nativeQuery = true)
+    List<Movie> buscarPorTitulo(@Param("termo") String termo, @Param("limite") int limite);
+
+    // um filme qualquer da franquia: pelos detalhes dele no TMDB se descobre a coleção
+    Optional<Movie> findFirstByFranchiseAndTmdbIdIsNotNull(com.lucasbarros.nitrate.entities.Franchise franchise);
+
     // o grafo carrega o acervo em três consultas só com as colunas que usa: buscar as entidades
     // com join fetch repetia a linha inteira do filme (com o overview) a cada gênero e a cada
     // membro do elenco, dezenas de MB por montagem

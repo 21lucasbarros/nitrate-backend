@@ -3,7 +3,9 @@ package com.lucasbarros.nitrate.resources;
 import com.lucasbarros.nitrate.dto.AccountDeletionDTO;
 import com.lucasbarros.nitrate.dto.DiaryEntryDTO;
 import com.lucasbarros.nitrate.dto.AchievementDTO;
+import com.lucasbarros.nitrate.dto.FranchiseProgressDTO;
 import com.lucasbarros.nitrate.dto.AchievementVisibilityDTO;
+import com.lucasbarros.nitrate.dto.RelicsVisibilityDTO;
 import com.lucasbarros.nitrate.dto.PersonProgressDTO;
 import com.lucasbarros.nitrate.dto.AccountExportDTO;
 import com.lucasbarros.nitrate.dto.AuthResponseDTO;
@@ -260,11 +262,24 @@ public class UserResource {
         return achievementService.progresso(principal.getUser(), ref);
     }
 
+    // quanto de uma franquia (slug) você já viu
+    @GetMapping("/me/franchises/{slug}/progress")
+    public FranchiseProgressDTO progressoNaFranquia(@AuthenticationPrincipal CustomUserDetails principal,
+                                                   @PathVariable String slug) {
+        return achievementService.progressoNaFranquia(principal.getUser(), slug);
+    }
+
     @PutMapping("/me/achievements/{id}")
     public AchievementDTO definirVisibilidadeDaConquista(@AuthenticationPrincipal CustomUserDetails principal,
                                                          @PathVariable Long id,
                                                          @RequestBody AchievementVisibilityDTO body) {
         return achievementService.definirVisibilidade(principal.getUser(), id, body.hidden());
+    }
+
+    @PutMapping("/me/achievements/relics")
+    public RelicsVisibilityDTO definirVisibilidadeDasReliquias(@AuthenticationPrincipal CustomUserDetails principal,
+                                                               @RequestBody RelicsVisibilityDTO body) {
+        return new RelicsVisibilityDTO(achievementService.definirVisibilidadeDasReliquias(principal.getUser(), body.hidden()));
     }
 
     @GetMapping("/me/feed")

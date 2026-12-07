@@ -19,6 +19,15 @@ public interface SeriesRepository extends JpaRepository<Series, Long> {
     boolean existsBySlug(String slug);
     List<Series> findByTmdbIdIn(Collection<Long> tmdbIds);
 
+    // busca global (V7), como MovieRepository.buscarPorTitulo
+    @Query(value = """
+            select s.* from tb_series s
+            where busca_normalizar(s.name) like '%' || busca_normalizar(:termo) || '%'
+               or busca_normalizar(:termo) <% busca_normalizar(s.name)
+            order by word_similarity(busca_normalizar(:termo), busca_normalizar(s.name)) desc, length(s.name), s.id
+            limit :limite""", nativeQuery = true)
+    List<Series> buscarPorNome(@Param("termo") String termo, @Param("limite") int limite);
+
     // filtro do catálogo: só os gêneros que alguma série tem
     @Query("select distinct g from Series s join s.genres g")
     List<String> findNomesDeGeneros();

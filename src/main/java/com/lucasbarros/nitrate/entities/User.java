@@ -78,6 +78,12 @@ public class User implements Serializable {
     private Integer coverX;
     private Integer coverY;
 
+    // tira do perfil todas as relíquias (conquistas de franquia, inclusive as secretas) de uma vez;
+    // continuam na aba de conquistas, só para a dona
+    @ColumnDefault("false")
+    @Column(nullable = false)
+    private boolean relicsHidden = false;
+
     public User() {
     }
 
@@ -150,6 +156,8 @@ public class User implements Serializable {
 
     public Integer getCoverY() { return coverY; }
     public void setCoverY(Integer coverY) { this.coverY = coverY; }
+    public boolean isRelicsHidden() { return relicsHidden; }
+    public void setRelicsHidden(boolean relicsHidden) { this.relicsHidden = relicsHidden; }
 
     /** caminho da foto na API, com a versão na URL para o cache; nulo sem foto */
     public String getAvatarPath() {

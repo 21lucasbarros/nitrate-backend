@@ -115,6 +115,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (!"GET".equals(metodo) && !"HEAD".equals(metodo)) return regras;
         // busca e importação sob demanda no TMDB (o resto de /movies e /series lê só o banco)
         if (caminho.equals("/movies/search") || caminho.startsWith("/movies/tmdb/") || caminho.startsWith("/people/")
+                || caminho.startsWith("/franchises/") || caminho.equals("/search")
                 || caminho.equals("/series/search") || caminho.startsWith("/series/tmdb/")) {
             regras.add(TMDB);
         } else if (DETALHES_TMDB.matcher(caminho).matches()) {
