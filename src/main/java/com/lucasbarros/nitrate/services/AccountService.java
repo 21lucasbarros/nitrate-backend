@@ -137,6 +137,8 @@ public class AccountService {
         if (dados.username() != null) {
             String username = dados.username().trim();
             if (!username.equals(salvo.getUsername())) {
+                // a conta das listas oficiais é reconhecida pelo @: trocá-lo tiraria o selo das listas
+                if (NitrateAccountService.ehConta(salvo)) throw new ValidacaoException("O @ da conta do Nitrate não pode ser trocado.");
                 AuthService.validarUsername(username);
                 // só mudar maiúsculas/minúsculas do próprio @ não esbarra nele mesmo
                 boolean outroPerfil = !username.equalsIgnoreCase(salvo.getUsername());
@@ -200,6 +202,8 @@ public class AccountService {
             throw new TooManyRequestsException("Muitas tentativas de trocar o e-mail. Espere alguns minutos e tente de novo.");
         }
         User salvo = userRepository.findById(user.getId()).orElseThrow();
+        // e pelo e-mail: é fixo no NitrateAccountService
+        if (NitrateAccountService.ehConta(salvo)) throw new ForbiddenException("O e-mail da conta do Nitrate não pode ser trocado.");
         if (dados.password() == null || !passwordEncoder.matches(dados.password(), salvo.getPasswordHash())) {
             throw new ForbiddenException("Senha incorreta.");
         }
@@ -234,6 +238,8 @@ public class AccountService {
     @Transactional
     public void excluirConta(User user, String senha) {
         User salvo = userRepository.findById(user.getId()).orElseThrow();
+        // apagaria todas as listas oficiais
+        if (NitrateAccountService.ehConta(salvo)) throw new ForbiddenException("A conta do Nitrate não pode ser excluída.");
         if (senha == null || !passwordEncoder.matches(senha, salvo.getPasswordHash())) {
             throw new ForbiddenException("Senha incorreta.");
         }

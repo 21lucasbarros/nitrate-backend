@@ -57,8 +57,7 @@ public class PasswordResetService {
             return;
         }
         Optional<User> encontrado = userRepository.findFirstByEmailIgnoreCase(email);
-        // a conta das listas oficiais não tem senha que alguém possa escolher
-        if (encontrado.isEmpty() || NitrateAccountService.ehConta(encontrado.get())) return;
+        if (encontrado.isEmpty()) return;
         User user = encontrado.get();
 
         Instant agora = Instant.now();
@@ -77,7 +76,7 @@ public class PasswordResetService {
                 ? null
                 : tokenRepository.findByTokenHash(hash(token.trim())).orElse(null);
         Instant agora = Instant.now();
-        if (pedido == null || pedido.expirado(agora) || NitrateAccountService.ehConta(pedido.getUser())) {
+        if (pedido == null || pedido.expirado(agora)) {
             throw new ValidacaoException("Este link é inválido ou expirou. Peça um novo.");
         }
         AuthService.validarSenha(novaSenha);

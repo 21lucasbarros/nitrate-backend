@@ -166,8 +166,6 @@ public class AuthService {
         rateLimiter.zerar(chaveIp);
 
         User user = encontrado.orElseThrow(() -> new BadCredentialsException("conta não encontrada"));
-        // ninguém entra na conta das listas oficiais (o CustomUserDetailsService já recusa; aqui por garantia)
-        if (NitrateAccountService.ehConta(user)) throw new BadCredentialsException("conta de sistema");
         // só depois de conferir a senha: quem não sabe a senha não descobre nada sobre a conta
         if (!user.isEmailVerified()) throw new EmailNaoVerificadoException();
 

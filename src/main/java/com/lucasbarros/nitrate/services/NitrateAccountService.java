@@ -15,15 +15,18 @@ import java.util.Optional;
 
 /**
  * A conta de sistema "nitrate", dona das listas oficiais (as que o admin cria "como o Nitrate").
- * Criada na primeira vez que o admin mexe nas listas; ninguém entra nela (senha aleatória que não
- * é guardada em lugar nenhum, login e redefinição de senha recusados), e o @ é reservado no cadastro (AuthService).
+ * Criada na primeira vez que o admin mexe nas listas, com uma senha aleatória; para entrar nela, usa-se
+ * "Esqueci minha senha" com o EMAIL. Logado, o que ela publica sai como lista oficial; o @, o e-mail
+ * e a exclusão da conta ficam travados (AccountService), e o @ é reservado no cadastro (AuthService).
  */
 @Service
 public class NitrateAccountService {
 
     public static final String USERNAME = "nitrate";
     public static final String NOME = "Nitrate";
-    public static final String EMAIL = "listas@nitrate.com.br";
+    public static final String EMAIL = "nitrateapp@outlook.com";
+    // o de antes da V9: ainda vale, caso a migration não tenha trocado (o endereço novo já tinha dono)
+    private static final String EMAIL_ANTIGO = "listas@nitrate.com.br";
 
     @Autowired private UserRepository userRepository;
     @Autowired private PasswordEncoder passwordEncoder;
@@ -55,7 +58,7 @@ public class NitrateAccountService {
     public static boolean ehConta(User user) {
         return user != null
                 && USERNAME.equalsIgnoreCase(user.getUsername())
-                && EMAIL.equalsIgnoreCase(user.getEmail());
+                && (EMAIL.equalsIgnoreCase(user.getEmail()) || EMAIL_ANTIGO.equalsIgnoreCase(user.getEmail()));
     }
 
     private static String senhaAleatoria() {
