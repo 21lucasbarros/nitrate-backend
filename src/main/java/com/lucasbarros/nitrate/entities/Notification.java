@@ -1,6 +1,8 @@
 package com.lucasbarros.nitrate.entities;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 
 import java.io.Serializable;
 import java.time.Instant;
@@ -9,7 +11,8 @@ import java.util.Objects;
 /**
  * Aviso para a pessoa: um filme da watchlist chegou aos cinemas ou ao streaming, uma série
  * estreou, ganhou temporada nova ou episódio novo (Radar de Estreias), alguém começou a seguir ela, ou alguém
- * marcou que assistiu um filme ou uma série com ela (convite de review em conjunto) e aceitou o convite dela.
+ * marcou que assistiu um filme ou uma série com ela (convite de review em conjunto) e aceitou o convite dela,
+ * ou ela ganhou uma conquista (filmografia completa, maior fã ou relíquia).
  */
 @Entity
 @Table(name = "tb_notification",
@@ -20,7 +23,7 @@ import java.util.Objects;
 public class Notification implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    public enum Type { CINEMA, STREAMING, FOLLOW, SERIES_PREMIERE, SERIES_SEASON, SERIES_EPISODE, COLLAB_INVITE, COLLAB_ACCEPTED }
+    public enum Type { CINEMA, STREAMING, FOLLOW, SERIES_PREMIERE, SERIES_SEASON, SERIES_EPISODE, COLLAB_INVITE, COLLAB_ACCEPTED, ACHIEVEMENT }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -61,6 +64,13 @@ public class Notification implements Serializable {
     @ManyToOne
     @JoinColumn(name = "actor_id")
     private User actor;
+
+    // em ACHIEVEMENT, a conquista que a pessoa acabou de ganhar; se ela for tirada (pelo admin, ou
+    // trocada pela de maior fã), o aviso vai junto
+    @ManyToOne
+    @JoinColumn(name = "achievement_id")
+    @OnDelete(action = OnDeleteAction.CASCADE)
+    private UserAchievement achievement;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -152,6 +162,14 @@ public class Notification implements Serializable {
         return n;
     }
 
+    public static Notification conquista(UserAchievement a) {
+        Notification n = new Notification();
+        n.user = a.getUser();
+        n.achievement = a;
+        n.type = Type.ACHIEVEMENT;
+        return n;
+    }
+
     public Long getId() { return id; }
     public User getUser() { return user; }
     public Movie getMovie() { return movie; }
@@ -161,6 +179,7 @@ public class Notification implements Serializable {
     public ReviewCollaboration getCollaboration() { return collaboration; }
     public SeriesReviewCollaboration getSeriesCollaboration() { return seriesCollaboration; }
     public User getActor() { return actor; }
+    public UserAchievement getAchievement() { return achievement; }
     public Type getType() { return type; }
     public String getDetail() { return detail; }
     public Instant getCreatedAt() { return createdAt; }

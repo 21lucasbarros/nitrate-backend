@@ -9,8 +9,10 @@ import com.lucasbarros.nitrate.repositories.FranchiseRepository;
 import com.lucasbarros.nitrate.dto.MovieCreditsDTO;
 import com.lucasbarros.nitrate.dto.PersonProgressDTO;
 import com.lucasbarros.nitrate.dto.UserSummaryDTO;
+import com.lucasbarros.nitrate.entities.Notification;
 import com.lucasbarros.nitrate.entities.User;
 import com.lucasbarros.nitrate.entities.UserAchievement;
+import com.lucasbarros.nitrate.repositories.NotificationRepository;
 import com.lucasbarros.nitrate.repositories.ReviewRepository;
 import com.lucasbarros.nitrate.repositories.SeriesReviewRepository;
 import com.lucasbarros.nitrate.repositories.UserAchievementRepository;
@@ -71,6 +73,7 @@ public class AchievementService {
     @Autowired private SegundoPlano segundoPlano;
     @Autowired private FranchiseService franchiseService;
     @Autowired private FranchiseRepository franchiseRepository;
+    @Autowired private NotificationRepository notificationRepository;
 
     // conferências esperando na fila, por conta: os filmes registrados desde que a da conta foi
     // agendada. No máximo uma por conta na fila; um registro novo só soma o filme a ela
@@ -164,8 +167,8 @@ public class AchievementService {
             List<Long> daEra = era.filmes().stream().filter(lancados::contains).toList();
             if (conquista.isEmpty() && !daEra.isEmpty() && assistidos.containsAll(daEra)) {
                 try {
-                    conquista = Optional.of(achievementRepository.save(UserAchievement.era(user, colecao, ator.tmdbId(),
-                            ator.nome(), ator.fotoPath(), daEra.size())));
+                    conquista = Optional.of(avisar(achievementRepository.save(UserAchievement.era(user, colecao, ator.tmdbId(),
+                            ator.nome(), ator.fotoPath(), daEra.size()))));
                 } catch (DataIntegrityViolationException e) {
                     // a conferência em segundo plano e a página chegaram juntas: fica a que entrou primeiro
                     conquista = achievementRepository.findByUserAndTypeAndPersonTmdbId(user, UserAchievement.ERA_COMPLETA, ator.tmdbId());
@@ -200,8 +203,8 @@ public class AchievementService {
     private UserAchievement concederReliquia(User user, String tipo, FranchiseService.Saga saga, int filmes) {
         Long colecao = saga.colecao().getId();
         try {
-            return achievementRepository.save(new UserAchievement(user, tipo, colecao,
-                    saga.nome(), saga.colecao().getPosterPath(), filmes));
+            return avisar(achievementRepository.save(new UserAchievement(user, tipo, colecao,
+                    saga.nome(), saga.colecao().getPosterPath(), filmes)));
         } catch (DataIntegrityViolationException e) {
             // a conferência em segundo plano e a página chegaram juntas: fica a que entrou primeiro
             return achievementRepository.findByUserAndTypeAndPersonTmdbId(user, tipo, colecao).orElseThrow(() -> e);
@@ -229,14 +232,23 @@ public class AchievementService {
 
     private UserAchievement conceder(User user, TmdbPersonDetailDTO pessoa, int filmes, String tipo) {
         try {
-            return achievementRepository.save(new UserAchievement(user, tipo,
-                    pessoa.getId(), pessoa.getName(), pessoa.getProfilePath(), filmes));
+            return avisar(achievementRepository.save(new UserAchievement(user, tipo,
+                    pessoa.getId(), pessoa.getName(), pessoa.getProfilePath(), filmes)));
         } catch (DataIntegrityViolationException e) {
             // a conferência em segundo plano e a página chegaram juntas: fica a que entrou primeiro
             return achievementRepository
                     .findByUserAndTypeAndPersonTmdbId(user, tipo, pessoa.getId())
                     .orElseThrow(() -> e);
         }
+    }
+
+    /**
+     * O aviso no sino de quem ganhou a conquista. Só depois de um save que entrou de fato (nunca no
+     * catch da corrida entre a conferência e a página), para não avisar duas vezes.
+     */
+    private UserAchievement avisar(UserAchievement conquista) {
+        notificationRepository.save(Notification.conquista(conquista));
+        return conquista;
     }
 
     /** "Robert Pattinson" e "robert pattinson" contam igual */
@@ -357,7 +369,7 @@ public class AchievementService {
      * O endereço do assunto de cada conquista, pelo id dela: o slug da pessoa ou o da franquia.
      * Contas do Nitrate ficam de fora (o link usa o @).
      */
-    private Map<Long, String> enderecos(List<UserAchievement> conquistas) {
+    Map<Long, String> enderecos(List<UserAchievement> conquistas) {
         Map<Long, String> nomes = new HashMap<>();
         Set<Long> colecoes = new HashSet<>();
         for (UserAchievement c : conquistas) {
@@ -405,7 +417,7 @@ public class AchievementService {
                     .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado: " + ref));
             UserAchievement conquista = achievementRepository
                     .findByUserAndTypeAndPersonTmdbId(user, type, alvo.getId())
-                    .orElseGet(() -> achievementRepository.save(new UserAchievement(user, type, alvo)));
+                    .orElseGet(() -> avisar(achievementRepository.save(new UserAchievement(user, type, alvo))));
             return new AchievementDTO(conquista, null);
         }
 
@@ -416,8 +428,8 @@ public class AchievementService {
                 .ifPresent(achievementRepository::delete);
         UserAchievement conquista = achievementRepository
                 .findByUserAndTypeAndPersonTmdbId(user, type, pessoa.getId())
-                .orElseGet(() -> achievementRepository.save(new UserAchievement(user, type, pessoa.getId(),
-                        pessoa.getName(), pessoa.getProfilePath(), filmografia.lancados().size())));
+                .orElseGet(() -> avisar(achievementRepository.save(new UserAchievement(user, type, pessoa.getId(),
+                        pessoa.getName(), pessoa.getProfilePath(), filmografia.lancados().size()))));
         String slug = personSlugService.slug(pessoa.getId(), pessoa.getName());
         return new AchievementDTO(conquista, slug);
     }

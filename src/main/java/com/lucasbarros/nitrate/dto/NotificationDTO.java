@@ -13,11 +13,12 @@ import java.time.Instant;
 // SERIES_PREMIERE, SERIES_SEASON e SERIES_EPISODE (com `seasonNumber` na temporada nova, mais
 // `episodeNumber` no episódio novo) e nos convites de registro de
 // série em conjunto, `actor` em FOLLOW e nos convites e `collaboration` nos convites (COLLAB_INVITE e
-// COLLAB_ACCEPTED); os outros ficam nulos
+// COLLAB_ACCEPTED) e `achievement` em ACHIEVEMENT, a conquista ganha; os outros ficam nulos
 public record NotificationDTO(Long id, Notification.Type type, String detail, Instant createdAt, boolean read,
                               MovieDTO movie, SeriesDTO series, Integer seasonNumber, Integer episodeNumber,
                               UserSummaryDTO actor,
-                              Collaboration collaboration) {
+                              Collaboration collaboration,
+                              AchievementDTO achievement) {
 
     // o estado do convite agora (a notificação pode ter sido vista antes de a pessoa responder). Em
     // `series` = convite de registro de série, com a temporada e o episódio do registro de quem convidou
@@ -36,6 +37,11 @@ public record NotificationDTO(Long id, Notification.Type type, String detail, In
     }
 
     public NotificationDTO(Notification n) {
+        this(n, null);
+    }
+
+    /** `slug`: na conquista, o endereço da pessoa ou da franquia (nulo: o link usa o id) */
+    public NotificationDTO(Notification n, String slug) {
         this(n.getId(), n.getType(), n.getDetail(), n.getCreatedAt(), n.getReadAt() != null,
                 filme(n) == null ? null : new MovieDTO(filme(n)),
                 serie(n) == null ? null : new SeriesDTO(serie(n)),
@@ -43,7 +49,8 @@ public record NotificationDTO(Long id, Notification.Type type, String detail, In
                 n.getEpisodeNumber(),
                 n.getActor() == null ? null : new UserSummaryDTO(n.getActor()),
                 n.getCollaboration() != null ? new Collaboration(n.getCollaboration())
-                        : n.getSeriesCollaboration() != null ? new Collaboration(n.getSeriesCollaboration()) : null);
+                        : n.getSeriesCollaboration() != null ? new Collaboration(n.getSeriesCollaboration()) : null,
+                n.getAchievement() == null ? null : new AchievementDTO(n.getAchievement(), slug));
     }
 
     private static Movie filme(Notification n) {
