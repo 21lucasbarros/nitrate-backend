@@ -4,10 +4,15 @@ import com.lucasbarros.nitrate.entities.Movie;
 import com.lucasbarros.nitrate.entities.Series;
 import com.lucasbarros.nitrate.tmdb.dto.TmdbPersonCreditDTO;
 
+import java.util.List;
+
 // filme ou série na filmografia de uma pessoa. `id` só existe se já está no nosso banco
 public class PersonCreditDTO {
     // abaixo disso a média do TMDB é ruído (um ou dois votos)
     private static final int VOTOS_MINIMOS_TMDB = 5;
+    // gêneros de filme do TMDB: Documentary (99) e Music (10402)
+    private static final int DOCUMENTARIO = 99;
+    private static final int MUSICA = 10402;
 
     private Long id;
     private String slug;
@@ -21,6 +26,7 @@ public class PersonCreditDTO {
     private int tmdbVotes;
     private Double nitrateRating; // média de 0,5 a 5 das notas no Nitrate; null se ninguém deu nota
     private long nitrateRatings;
+    private boolean documentary; // documentário, show ou coletânea de clipes: a página separa numa aba
 
     private Integer episodes; // só nas séries: em quantos episódios a pessoa aparece
 
@@ -47,6 +53,16 @@ public class PersonCreditDTO {
         this.tmdbRating = tmdbVotes >= VOTOS_MINIMOS_TMDB ? credito.getVoteAverage() : null;
         this.nitrateRating = nitrateRating;
         this.nitrateRatings = nitrateRatings;
+        this.documentary = ehDocumentario(credito.getGenreIds());
+    }
+
+    /**
+     * Documentário em qualquer combinação; música só quando é o único gênero (shows e coletâneas
+     * de clipes, ex.: "Michael Jackson's Vision"). Musicais e filmes sobre música vêm com drama,
+     * comédia etc. e continuam sendo filmes.
+     */
+    static boolean ehDocumentario(List<Integer> generos) {
+        return generos.contains(DOCUMENTARIO) || generos.equals(List.of(MUSICA));
     }
 
     public Long getId() { return id; }
@@ -61,5 +77,6 @@ public class PersonCreditDTO {
     public int getTmdbVotes() { return tmdbVotes; }
     public Double getNitrateRating() { return nitrateRating; }
     public long getNitrateRatings() { return nitrateRatings; }
+    public boolean isDocumentary() { return documentary; }
     public Integer getEpisodes() { return episodes; }
 }
