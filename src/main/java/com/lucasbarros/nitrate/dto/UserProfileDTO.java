@@ -29,6 +29,8 @@ public class UserProfileDTO {
     private Boolean followsMe;
     // selos concedidos pelo admin, na ordem do catálogo
     private List<BadgeDTO> badges;
+    // conta verificada: só a conta oficial do Nitrate; o front mostra o selo ao lado do nome
+    private Boolean verified;
     // se a conta pode abrir o painel de admin; só vem no próprio perfil (/users/me), nulo nos outros
     private Boolean admin;
     // e-mail da conta: só no próprio perfil (/users/me), para a tela de configurações; nulo nos outros
@@ -89,6 +91,7 @@ public class UserProfileDTO {
     public Boolean getFollowedByMe() { return followedByMe; }
     public Boolean getFollowsMe() { return followsMe; }
     public List<BadgeDTO> getBadges() { return badges; }
+    public Boolean getVerified() { return verified; }
     public Boolean getAdmin() { return admin; }
     public String getEmail() { return email; }
     public Cover getCover() { return cover; }
@@ -112,6 +115,12 @@ public class UserProfileDTO {
     public UserProfileDTO comSeries(long seriesCount, long seriesWatchlistCount) {
         this.seriesCount = seriesCount;
         this.seriesWatchlistCount = seriesWatchlistCount;
+        return this;
+    }
+
+    /** a conta oficial do Nitrate ganha o selo de verificada; as outras, não */
+    public UserProfileDTO comVerificado(boolean verified) {
+        this.verified = verified;
         return this;
     }
 }

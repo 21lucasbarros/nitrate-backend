@@ -87,7 +87,8 @@ public class UserService {
                 badgeService.doUsuario(user),
                 admin,
                 proprio ? user.getEmail() : null)
-                .comSeries(seriesReviewRepository.countSeriesDistintas(user), seriesWatchlistRepository.countByUser(user));
+                .comSeries(seriesReviewRepository.countSeriesDistintas(user), seriesWatchlistRepository.countByUser(user))
+                .comVerificado(NitrateAccountService.ehConta(user));
         if (proprio) {
             String pendente = emailTokenRepository
                     .findFirstByUserAndPurposeAndExpiresAtAfterOrderByCreatedAtDesc(user, EmailToken.Purpose.CHANGE, Instant.now())

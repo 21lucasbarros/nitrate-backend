@@ -29,15 +29,23 @@ public class BadgeService {
     @Autowired private UserBadgeRepository userBadgeRepository;
     @Autowired private UserRepository userRepository;
 
+    /** catálogo do painel: o VERIFICADO fica de fora, porque a verificação é só da conta oficial */
     public List<BadgeDTO> catalogo() {
-        return Arrays.stream(BadgeType.values()).map(BadgeDTO::catalogo).toList();
+        return Arrays.stream(BadgeType.values())
+                .filter(type -> type != BadgeType.VERIFICADO)
+                .map(BadgeDTO::catalogo)
+                .toList();
     }
 
-    /** selos de um perfil, na ordem do catálogo (Fundador primeiro) */
+    /**
+     * Selos de um perfil, na ordem do catálogo (Fundador primeiro). O VERIFICADO nunca entra: o selo
+     * ao lado do nome já marca a conta oficial, e ninguém mais pode exibi-lo.
+     */
     @Transactional(readOnly = true)
     public List<BadgeDTO> doUsuario(User user) {
         return userBadgeRepository.findByUser(user).stream()
                 .filter(b -> b.getType() != null)
+                .filter(b -> b.getType() != BadgeType.VERIFICADO)
                 .sorted(Comparator.comparing(UserBadge::getType))
                 .map(BadgeDTO::new)
                 .toList();
@@ -59,8 +67,12 @@ public class BadgeService {
     /** concede o selo; se a pessoa já tem, só atualiza a nota */
     @Transactional
     public BadgeDTO conceder(String username, String tipo, String nota) {
-        User user = buscarUsuario(username);
         BadgeType type = tipo(tipo);
+        // o VERIFICADO não é concedível: a verificação vem da conta oficial, não do painel de selos
+        if (type == BadgeType.VERIFICADO) {
+            throw new ValidacaoException("O selo de verificado é exclusivo da conta oficial do Nitrate.");
+        }
+        User user = buscarUsuario(username);
         String notaLimpa = limparNota(nota);
         UserBadge badge = userBadgeRepository.findByUserAndType(user, type.name())
                 .orElseGet(() -> new UserBadge(user, type, notaLimpa));
