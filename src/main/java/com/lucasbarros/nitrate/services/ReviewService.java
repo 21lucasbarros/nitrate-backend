@@ -124,7 +124,7 @@ public class ReviewService {
 
         Review review = new Review(user, filme);
         // nota de antes da estreia (sessão de festival no Letterboxd, por exemplo) entra sem a nota
-        if (!filme.jaEstreou()) request.setRating(null);
+        if (!filme.notaLiberada()) request.setRating(null);
         aplicar(review, request);
         if (registradoEm != null) {
             Instant data = registradoEm.atStartOfDay(ZoneOffset.UTC).toInstant();
@@ -210,9 +210,10 @@ public class ReviewService {
         if (nota != null && (nota < 0.5 || nota > 5 || nota * 2 != Math.floor(nota * 2))) {
             throw new ValidacaoException("A nota deve ir de 0.5 a 5, em passos de 0.5");
         }
-        // antes da estreia dá para registrar, escrever e curtir, mas não dar nota
-        if (nota != null && !review.getMovie().jaEstreou()) {
-            throw new ValidacaoException("Este filme ainda não estreou: a nota fica liberada a partir da estreia");
+        // antes da estreia dá para registrar, escrever e curtir; a nota libera 2 semanas antes (pré-estreias)
+        if (nota != null && !review.getMovie().notaLiberada()) {
+            throw new ValidacaoException("Este filme ainda não estreou: a nota fica liberada " + Movie.DIAS_PRE_ESTREIA
+                    + " dias antes da estreia");
         }
 
         String texto = request.getText() == null ? null : request.getText().trim();

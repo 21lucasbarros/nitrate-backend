@@ -199,6 +199,19 @@ public class Movie implements Serializable {
         return releaseYear != null && releaseYear <= LocalDate.now().getYear();
     }
 
+    // a nota libera 2 semanas antes da estreia no Brasil, para quem foi a uma pré-estreia.
+    // Separado de jaEstreou: o calendário, as recomendações e o sorteio continuam esperando a estreia
+    public static final int DIAS_PRE_ESTREIA = 14;
+
+    public LocalDate notaLiberadaEm() {
+        return releaseDate == null ? null : releaseDate.minusDays(DIAS_PRE_ESTREIA);
+    }
+
+    public boolean notaLiberada() {
+        if (releaseDate != null) return !notaLiberadaEm().isAfter(LocalDate.now());
+        return jaEstreou();
+    }
+
     public Boolean getRadarNosCinemas() {
         return radarNosCinemas;
     }

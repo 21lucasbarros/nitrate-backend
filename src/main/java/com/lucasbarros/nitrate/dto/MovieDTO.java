@@ -24,6 +24,8 @@ public class MovieDTO implements Serializable {
     private String overview;
     private LocalDate releaseDate;
     private boolean released; // antes da estreia dá para registrar e curtir, mas não dar nota
+    private boolean rateable; // a nota libera 2 semanas antes da estreia (pré-estreias)
+    private LocalDate rateableFrom; // quando a nota libera; nulo sem data de estreia
 
     public MovieDTO() {
     }
@@ -38,6 +40,8 @@ public class MovieDTO implements Serializable {
         overview = entity.getOverview();
         releaseDate = entity.getReleaseDate();
         released = entity.jaEstreou();
+        rateable = entity.notaLiberada();
+        rateableFrom = entity.notaLiberadaEm();
 
         if(entity.getDirector() != null) {
             director = entity.getDirector().getName();
@@ -137,5 +141,13 @@ public class MovieDTO implements Serializable {
 
     public boolean isReleased() {
         return released;
+    }
+
+    public boolean isRateable() {
+        return rateable;
+    }
+
+    public LocalDate getRateableFrom() {
+        return rateableFrom;
     }
 }
