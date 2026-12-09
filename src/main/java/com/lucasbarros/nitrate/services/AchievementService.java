@@ -54,8 +54,17 @@ public class AchievementService {
 
     // com um ou dois filmes lançados, "viu tudo" não diz nada
     public static final int MINIMO_FILMES = 5;
-    // numa franquia, dois já são uma saga (Duna, Blade Runner); um filme sozinho não
-    public static final int MINIMO_FILMES_FRANQUIA = 2;
+    /*
+     * Relíquias: todas pedem ver todos os filmes já lançados do conjunto (a franquia, a parte, a
+     * era); o mínimo é o tamanho do conjunto para valer uma. Uma coleção qualquer do TMDB precisa de
+     * três: com dois filmes, qualquer duologia viraria relíquia. As do catálogo foram escolhidas a
+     * dedo como obras com identidade própria, então duas bastam quando é tudo o que existe (Kill Bill,
+     * Blade Runner, Duna): o que vale é ver a obra inteira. Uma era também precisa de dois filmes: com
+     * um só (Lazenby, Kilmer, o Batman de Pattinson até a Parte II) não é a passagem de um ator.
+     */
+    public static final int MINIMO_FILMES_FRANQUIA = 3;
+    public static final int MINIMO_FILMES_OBRA_DO_CATALOGO = 2;
+    public static final int MINIMO_FILMES_ERA = 2;
     // depois de registrar um filme, quantos do elenco conferir (cada um é uma filmografia do TMDB)
     private static final int ELENCO_CONFERIDO = 5;
     // o dia de um registro sem data de quando viu (relíquias secretas que pedem o dia)
@@ -133,7 +142,8 @@ public class AchievementService {
         Long colecao = saga.colecao().getId();
         Optional<UserAchievement> conquista = achievementRepository
                 .findByUserAndTypeAndPersonTmdbId(user, UserAchievement.FRANQUIA_COMPLETA, colecao);
-        if (conquista.isEmpty() && lancados.size() >= MINIMO_FILMES_FRANQUIA && vistos == lancados.size()
+        int minimo = franchiseService.catalogada(saga.franquia()) ? MINIMO_FILMES_OBRA_DO_CATALOGO : MINIMO_FILMES_FRANQUIA;
+        if (conquista.isEmpty() && lancados.size() >= minimo && vistos == lancados.size()
                 && !revogada(user, UserAchievement.FRANQUIA_COMPLETA, colecao)) {
             conquista = Optional.of(concederReliquia(user, UserAchievement.FRANQUIA_COMPLETA, saga, lancados.size()));
         }
@@ -159,7 +169,8 @@ public class AchievementService {
         int vistos = (int) lancados.stream().filter(assistidos::contains).count();
         Optional<UserAchievement> conquista = achievementRepository
                 .findByUserAndTypeAndPersonTmdbId(user, UserAchievement.FRANQUIA_COMPLETA, parte.chave());
-        if (conquista.isEmpty() && lancados.size() >= MINIMO_FILMES_FRANQUIA && vistos == lancados.size()
+        // a parte é do catálogo: obra escolhida a dedo
+        if (conquista.isEmpty() && lancados.size() >= MINIMO_FILMES_OBRA_DO_CATALOGO && vistos == lancados.size()
                 && !revogada(user, UserAchievement.FRANQUIA_COMPLETA, parte.chave())) {
             conquista = Optional.of(concederReliquia(user, UserAchievement.FRANQUIA_COMPLETA, parte.chave(),
                     parte.nome(), parte.posterPath(), lancados.size()));
@@ -190,7 +201,7 @@ public class AchievementService {
                     .findByUserAndTypeAndPersonTmdbId(user, UserAchievement.ERA_COMPLETA, ator.tmdbId())
                     .filter(c -> colecao.equals(c.colecao()));
             List<Long> daEra = era.filmes().stream().filter(lancados::contains).toList();
-            if (conquista.isEmpty() && !daEra.isEmpty() && assistidos.containsAll(daEra)
+            if (conquista.isEmpty() && daEra.size() >= MINIMO_FILMES_ERA && assistidos.containsAll(daEra)
                     && !revogada(user, UserAchievement.ERA_COMPLETA, ator.tmdbId())) {
                 try {
                     conquista = Optional.of(avisar(achievementRepository.save(UserAchievement.era(user, colecao, ator.tmdbId(),

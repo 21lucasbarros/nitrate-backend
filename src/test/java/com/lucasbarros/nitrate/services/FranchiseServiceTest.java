@@ -93,9 +93,9 @@ class FranchiseServiceTest {
 
     @Test
     void colecaoJuntadaAUmaMontada() {
-        // a coleção "Superman (DCU)" é o DCU; a do Homem de Aço, a franquia Superman
+        // a coleção "Superman (DCU)" é o DCU; a do Homem de Aço é a principal da saga Superman (DCEU)
         assertEquals(9_000_000_002L, FranchiseService.colecaoPrincipal(1540907L));
-        assertEquals(9_000_000_006L, FranchiseService.colecaoPrincipal(209131L));
+        assertNull(FranchiseService.colecaoPrincipal(209131L));
         // Homem de Ferro e Vingadores são o MCU
         assertEquals(9_000_000_001L, FranchiseService.colecaoPrincipal(131292L));
         assertEquals(9_000_000_001L, FranchiseService.colecaoPrincipal(86311L));
@@ -148,8 +148,10 @@ class FranchiseServiceTest {
         // Rogue One e Han Solo não têm coleção no TMDB: entram em Star Wars
         assertEquals(10L, FranchiseService.franquiaNoCatalogo(null, 330459L));
         assertEquals(10L, FranchiseService.franquiaNoCatalogo(null, 348350L));
-        // Superman: O Retorno, na franquia Superman
-        assertEquals(9_000_000_006L, FranchiseService.franquiaNoCatalogo(null, 1452L));
+        // Superman: O Retorno continua os de Christopher Reeve: na saga deles
+        assertEquals(8537L, FranchiseService.franquiaNoCatalogo(null, 1452L));
+        // Liga da Justiça: nas sagas do Batman e do Superman do DCEU, mais específicas que o DCEU
+        assertEquals(9_000_000_008L, FranchiseService.franquiaNoCatalogo(null, 141052L));
     }
 
     @Test

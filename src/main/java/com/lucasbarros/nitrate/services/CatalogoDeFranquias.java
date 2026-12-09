@@ -56,15 +56,18 @@ public final class CatalogoDeFranquias {
      * da faixa do TMDB); sem ele, é a primeira coleção. As outras coleções são juntadas a ela (o
      * endereço da franquia delas redireciona para esta). `apelidos`: os nomes pelos quais a busca
      * também acha a franquia (as do MCU, que não são franquias à parte: "Homem de Ferro" → MCU).
-     * `partes`: as que viraram parte desta (ver Parte).
+     * `partes`: as que viraram parte desta (ver Parte). `personagem`: os nomes, como no elenco do
+     * TMDB, do personagem que divide a franquia em eras, quando ele não é o primeiro dos créditos (o
+     * Coringa, o Hulk); vazio, as eras acham o protagonista sozinhas (ver Eras).
      */
     public record Entrada(String slug, String nome, String nomeOriginal, Tipo tipo, Origem origem, Categoria categoria,
-                          String estudio, List<String> generos, String descricao, List<String> apelidos, Long id,
-                          List<Long> colecoes, List<Long> filmes, List<Long> series, List<Parte> partes,
-                          List<RelacaoDeclarada> relacoes) {
+                          String estudio, List<String> generos, String descricao, List<String> apelidos,
+                          List<String> personagem, Long id, List<Long> colecoes, List<Long> filmes, List<Long> series,
+                          List<Parte> partes, List<RelacaoDeclarada> relacoes) {
         public Entrada {
             generos = generos == null ? List.of() : List.copyOf(generos);
             apelidos = apelidos == null ? List.of() : List.copyOf(apelidos);
+            personagem = personagem == null ? List.of() : List.copyOf(personagem);
             colecoes = colecoes == null ? List.of() : List.copyOf(colecoes);
             filmes = filmes == null ? List.of() : List.copyOf(filmes);
             series = series == null ? List.of() : List.copyOf(series);
@@ -297,6 +300,12 @@ public final class CatalogoDeFranquias {
     /** as que são PARTE_DE esta, diretamente */
     public List<Entrada> filhas(Entrada franquia) {
         return vizinhas(franquia).stream().filter(v -> v.vinculo() == Vinculo.CONTAINS).map(Vizinha::franquia).toList();
+    }
+
+    /** o personagem das eras: o desta ou, numa saga sem, o da franquia de que ela é parte (Hulk (MCU) → Hulk) */
+    public List<String> personagem(Entrada franquia) {
+        if (!franquia.personagem().isEmpty()) return franquia.personagem();
+        return ancestrais(franquia).stream().map(Entrada::personagem).filter(p -> !p.isEmpty()).findFirst().orElse(List.of());
     }
 
     /** as que contêm esta, subindo a hierarquia toda (Homem-Aranha (MCU) → Homem-Aranha e MCU) */

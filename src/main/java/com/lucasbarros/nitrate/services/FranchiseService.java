@@ -91,6 +91,16 @@ public class FranchiseService implements ApplicationRunner {
             this(franquia, colecao, filmes, idsDe(filmes), List.of());
         }
 
+        /** todos os da página que já estrearam, os fora da série oficial também (as eras mostram, a relíquia não conta) */
+        public Set<Long> lancadosTodos() {
+            String hoje = LocalDate.now().toString();
+            Set<Long> ids = new LinkedHashSet<>();
+            for (TmdbCollectionDetailDTO.Part filme : filmes) {
+                if (estreou(filme.getReleaseDate(), hoje)) ids.add(filme.getId());
+            }
+            return ids;
+        }
+
         /** os do núcleo já lançados (filme anunciado não dá para ter visto) e da série oficial */
         public Set<Long> lancados() {
             return FranchiseService.lancados(filmes.stream().filter(f -> nucleo.contains(f.getId())).toList());
@@ -126,9 +136,14 @@ public class FranchiseService implements ApplicationRunner {
         Set<Long> ids = new LinkedHashSet<>();
         for (TmdbCollectionDetailDTO.Part filme : filmes) {
             String data = filme.getReleaseDate();
-            if (data != null && data.compareTo(hoje) <= 0 && !foraDaSerie(filme.getId())) ids.add(filme.getId());
+            if (estreou(data, hoje) && !foraDaSerie(filme.getId())) ids.add(filme.getId());
         }
         return ids;
+    }
+
+    // o TMDB manda data vazia no anunciado sem estreia marcada
+    private static boolean estreou(String data, String hoje) {
+        return data != null && !data.isBlank() && data.compareTo(hoje) <= 0;
     }
 
     private static Set<Long> idsDe(List<TmdbCollectionDetailDTO.Part> filmes) {
@@ -245,7 +260,8 @@ public class FranchiseService implements ApplicationRunner {
 
     // o elenco de um filme lançado não muda; o de um anunciado pode aparecer a qualquer momento
     private static final Duration VALIDADE_ELENCO = Duration.ofDays(1);
-    private static final int ELENCO_PRINCIPAL = 3;
+    // o protagonista de um filme de equipe pode ser o quinto dos créditos (o Hulk em Guerra Infinita)
+    private static final int ELENCO_PRINCIPAL = 5;
     private final Map<Long, ElencoEmCache> cacheElenco = new ConcurrentHashMap<>();
 
     private record ElencoEmCache(List<Eras.Ator> elenco, Instant em) {}
@@ -256,7 +272,8 @@ public class FranchiseService implements ApplicationRunner {
      */
     public List<Eras.Era> eras(Saga saga) {
         // num universo o protagonista muda a cada filme: não há eras; com partes, a página já se divide por elas
-        if (CATALOGO.porPrincipal(saga.colecao().getId()).map(e -> e.tipo() == CatalogoDeFranquias.Tipo.UNIVERSO || !e.partes().isEmpty()).orElse(false)) {
+        Optional<Entrada> entrada = CATALOGO.porPrincipal(saga.colecao().getId());
+        if (entrada.map(e -> e.tipo() == CatalogoDeFranquias.Tipo.UNIVERSO || !e.partes().isEmpty()).orElse(false)) {
             return List.of();
         }
         List<Long> ordem = new ArrayList<>(saga.tmdbIds());
@@ -264,7 +281,7 @@ public class FranchiseService implements ApplicationRunner {
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             for (Long filme : ordem) executor.submit(() -> elencos.put(filme, elenco(filme)));
         }
-        return Eras.dividir(ordem, elencos);
+        return Eras.dividir(ordem, elencos, saga.lancadosTodos(), entrada.map(CATALOGO::personagem).orElse(List.of()));
     }
 
     private List<Eras.Ator> elenco(Long tmdbId) {

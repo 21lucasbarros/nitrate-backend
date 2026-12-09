@@ -55,6 +55,20 @@
       "colecoes": [2344]
     },
     {
+      "slug": "blade-runner", "nome": "Blade Runner", "nomeOriginal": "Blade Runner",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Warner Bros.", "generos": ["Ficção científica", "Neo-noir"],
+      "descricao": "Os caçadores de replicantes de Philip K. Dick: o clássico de Ridley Scott de 1982 e a continuação de Denis Villeneuve, Blade Runner 2049.",
+      "colecoes": [422837]
+    },
+    {
+      "slug": "tron", "nome": "Tron", "nomeOriginal": "Tron",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Walt Disney Pictures", "generos": ["Ficção científica", "Aventura"],
+      "descricao": "O mundo digital da Grade: Tron de 1982, Tron: O Legado e Tron: Ares, em que os programas chegam ao mundo real.",
+      "colecoes": [63043]
+    },
+    {
       "slug": "de-volta-para-o-futuro", "nome": "De Volta para o Futuro", "nomeOriginal": "Back to the Future",
       "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "FICCAO_FANTASIA",
       "estudio": "Universal Pictures e Amblin", "generos": ["Ficção científica", "Aventura", "Comédia"],
@@ -260,8 +274,8 @@
       "slug": "batman", "nome": "Batman", "nomeOriginal": "Batman",
       "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
       "estudio": "Warner Bros.", "generos": ["Super-heróis", "Ação", "Policial"],
-      "descricao": "O Cavaleiro das Trevas de Gotham nos filmes solo: o de 1966, os de Tim Burton e Joel Schumacher, a trilogia de Christopher Nolan e The Batman.",
-      "id": 9000000005, "filmes": [2661],
+      "descricao": "O Cavaleiro das Trevas de Gotham nos filmes em que ele é protagonista: o de 1966, os de Tim Burton e Joel Schumacher, a trilogia de Christopher Nolan, o Batman de Ben Affleck no Universo Estendido DC, a volta de Michael Keaton em The Flash e The Batman.",
+      "id": 9000000005, "filmes": [2661, 298618],
       "relacoes": [{ "tipo": "APARECE_EM", "alvo": "dceu" }]
     },
     {
@@ -289,20 +303,71 @@
       "relacoes": [{ "tipo": "PARTE_DE", "alvo": "batman" }]
     },
     {
+      "slug": "batman-dceu", "nome": "Batman (DCEU)", "nomeOriginal": "Batman",
+      "tipo": "SAGA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Warner Bros.", "generos": ["Super-heróis", "Ação"],
+      "descricao": "Ben Affleck como um Batman veterano no Universo Estendido DC: Batman vs Superman e as duas versões de Liga da Justiça.",
+      "id": 9000000008, "filmes": [209112, 141052, 791373],
+      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "batman" }, { "tipo": "PARTE_DE", "alvo": "dceu" }]
+    },
+    {
       "slug": "superman", "nome": "Superman", "nomeOriginal": "Superman",
       "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
       "estudio": "Warner Bros.", "generos": ["Super-heróis", "Ação"],
       "descricao": "O Homem de Aço no cinema: os filmes com Christopher Reeve, Superman: O Retorno, os de Zack Snyder e o Superman de James Gunn.",
-      "id": 9000000006, "colecoes": [209131], "filmes": [1452, 1061474, 1523140],
+      "id": 9000000006, "filmes": [1061474, 1523140],
       "relacoes": [{ "tipo": "APARECE_EM", "alvo": "dceu" }, { "tipo": "APARECE_EM", "alvo": "dcu" }]
     },
     {
-      "slug": "superman-1978", "nome": "Superman (1978–1987)", "nomeOriginal": "Superman",
+      "slug": "superman-1978", "nome": "Superman (1978–2006)", "nomeOriginal": "Superman",
       "tipo": "SAGA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
       "estudio": "Warner Bros.", "generos": ["Super-heróis", "Ação"],
-      "descricao": "Os quatro filmes com Christopher Reeve.",
-      "colecoes": [8537],
+      "descricao": "Os quatro filmes com Christopher Reeve e Superman: O Retorno, em que Brandon Routh assume o papel na mesma continuidade, como sequência dos dois primeiros.",
+      "colecoes": [8537], "filmes": [1452],
       "relacoes": [{ "tipo": "PARTE_DE", "alvo": "superman" }]
+    },
+    {
+      "slug": "superman-dceu", "nome": "Superman (DCEU)", "nomeOriginal": "Superman",
+      "tipo": "SAGA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Warner Bros.", "generos": ["Super-heróis", "Ação"],
+      "descricao": "Henry Cavill como o Superman de Zack Snyder no Universo Estendido DC: O Homem de Aço, Batman vs Superman e as duas versões de Liga da Justiça.",
+      "colecoes": [209131], "filmes": [141052, 791373],
+      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "superman" }, { "tipo": "PARTE_DE", "alvo": "dceu" }]
+    },
+    {
+      "slug": "coringa", "nome": "Coringa", "nomeOriginal": "Joker",
+      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Warner Bros.", "generos": ["Super-heróis", "Policial", "Drama"],
+      "descricao": "O palhaço do crime nas interpretações em que ele é protagonista: Cesar Romero em 1966, Jack Nicholson em 1989, Heath Ledger em O Cavaleiro das Trevas, Jared Leto em Esquadrão Suicida e Joaquin Phoenix nos filmes de Todd Phillips.",
+      "apelidos": ["Joker", "Arthur Fleck"],
+      "personagem": ["Joker", "Arthur Fleck"],
+      "id": 9000000009, "filmes": [2661, 268, 155, 297761],
+      "relacoes": [{ "tipo": "APARECE_EM", "alvo": "dceu" }]
+    },
+    {
+      "slug": "coringa-todd-phillips", "nome": "Coringa (Todd Phillips)", "nomeOriginal": "Joker",
+      "tipo": "SAGA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Warner Bros.", "generos": ["Drama", "Policial"],
+      "descricao": "Joaquin Phoenix como Arthur Fleck, numa Gotham à parte: Coringa e Coringa: Delírio a Dois.",
+      "colecoes": [987044],
+      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "coringa" }]
+    },
+    {
+      "slug": "hulk", "nome": "Hulk", "nomeOriginal": "Hulk",
+      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Universal e Marvel Studios", "generos": ["Super-heróis", "Ação"],
+      "descricao": "Bruce Banner nos filmes em que ele é protagonista: o Hulk de Ang Lee com Eric Bana e o do Universo Cinematográfico Marvel, de Edward Norton a Mark Ruffalo.",
+      "personagem": ["Bruce Banner", "Hulk"],
+      "id": 9000000010, "filmes": [1927],
+      "relacoes": [{ "tipo": "APARECE_EM", "alvo": "mcu" }]
+    },
+    {
+      "slug": "hulk-mcu", "nome": "Hulk (MCU)", "nomeOriginal": "Hulk",
+      "tipo": "SAGA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Marvel Studios", "generos": ["Super-heróis", "Ação"],
+      "descricao": "O Hulk de uma continuidade só: Edward Norton em O Incrível Hulk e Mark Ruffalo, que assume o papel em Os Vingadores, até Ultimato.",
+      "id": 9000000011, "filmes": [1724, 24428, 99861, 284053, 299536, 299534],
+      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "hulk" }, { "tipo": "PARTE_DE", "alvo": "mcu" }]
     },
     {
       "slug": "blade", "nome": "Blade", "nomeOriginal": "Blade",
@@ -368,6 +433,13 @@
       "estudio": "Lionsgate", "generos": ["Ação", "Policial"],
       "descricao": "Keanu Reeves como o assassino aposentado que volta ao submundo da Alta Cúpula.",
       "colecoes": [404609]
+    },
+    {
+      "slug": "kill-bill", "nome": "Kill Bill", "nomeOriginal": "Kill Bill",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ACAO",
+      "estudio": "Miramax", "generos": ["Ação", "Policial"],
+      "descricao": "A vingança da Noiva contra o Esquadrão Assassino de Víboras Mortais, de Quentin Tarantino, em dois volumes.",
+      "colecoes": [2883]
     },
     {
       "slug": "rocky", "nome": "Rocky", "nomeOriginal": "Rocky",

@@ -77,14 +77,14 @@ class CatalogoDeFranquiasTest {
     @Test
     void parteComEnderecoDeOutraNaoSobe() {
         Entrada a = entrada("a", "A", 1L);
-        Entrada b = new Entrada("b", "B", "B", Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, "b", null, null,
+        Entrada b = new Entrada("b", "B", "B", Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, "b", null, null, null,
                 List.of(2L), null, null, List.of(new CatalogoDeFranquias.Parte("a", "A", List.of(3L), null)), null);
         assertInvalido("repete um endereço", a, b);
     }
 
     @Test
     void parteSemColecaoNaoSobe() {
-        Entrada b = new Entrada("b", "B", "B", Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, "b", null, null,
+        Entrada b = new Entrada("b", "B", "B", Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, "b", null, null, null,
                 List.of(2L), null, null, List.of(new CatalogoDeFranquias.Parte("p", "P", null, List.of(5L))), null);
         assertInvalido("sem coleção", b);
     }
@@ -101,22 +101,47 @@ class CatalogoDeFranquiasTest {
         assertEquals(List.of(131292L, 131296L, 131295L, 86311L), mcu.partes().stream().map(CatalogoDeFranquias.Parte::chave).toList());
         assertTrue(CATALOGO.porSlug("homem-de-ferro").isEmpty());
         assertTrue(mcu.nomesNaBusca().containsAll(List.of("Homem de Ferro", "Thor", "Capitão América", "Vingadores")));
-        // só o Homem-Aranha do MCU continua à parte: é uma das versões do Homem-Aranha
-        assertEquals(Set.of("homem-aranha-mcu"), CATALOGO.filhas(mcu).stream().map(Entrada::slug).collect(Collectors.toSet()));
-        // X-Men (com Deadpool), Quarteto Fantástico e Homem-Aranha aparecem no MCU sem fazer parte dele
-        assertEquals(Set.of("x-men", "quarteto-fantastico", "homem-aranha"), CATALOGO.vizinhas(mcu).stream()
+        // à parte só as versões do MCU de personagens com outras continuidades (Homem-Aranha, Hulk)
+        assertEquals(Set.of("homem-aranha-mcu", "hulk-mcu"), CATALOGO.filhas(mcu).stream().map(Entrada::slug).collect(Collectors.toSet()));
+        // X-Men (com Deadpool), Quarteto Fantástico, Homem-Aranha e Hulk aparecem no MCU sem fazer parte dele
+        assertEquals(Set.of("x-men", "quarteto-fantastico", "homem-aranha", "hulk"), CATALOGO.vizinhas(mcu).stream()
                 .filter(v -> v.vinculo() == Vinculo.FEATURES).map(v -> v.franquia().slug()).collect(Collectors.toSet()));
     }
 
     @Test
     void batmanESupermanSeparadosDoDceu() {
         Entrada batman = CATALOGO.porSlug("batman").orElseThrow();
-        assertEquals(Set.of("batman-1989", "o-cavaleiro-das-trevas", "the-batman"),
+        assertEquals(Set.of("batman-1989", "o-cavaleiro-das-trevas", "the-batman", "batman-dceu"),
                 CATALOGO.filhas(batman).stream().map(Entrada::slug).collect(Collectors.toSet()));
+        // o Batman de Affleck é parte do Batman e do DCEU, como o Homem-Aranha de Holland no MCU
+        assertEquals(Set.of("batman", "dceu"), CATALOGO.ancestrais(CATALOGO.porSlug("batman-dceu").orElseThrow()).stream()
+                .map(Entrada::slug).collect(Collectors.toSet()));
         assertTrue(CATALOGO.vizinhas(batman).contains(new Vizinha(Vinculo.APPEARS_IN, CATALOGO.porSlug("dceu").orElseThrow())));
         // Batman não é parte do DCEU: os filmes de Nolan não entram nele
         assertTrue(CATALOGO.ancestrais(CATALOGO.porSlug("o-cavaleiro-das-trevas").orElseThrow()).stream()
                 .noneMatch(e -> e.tipo() == Tipo.UNIVERSO));
+    }
+
+    @Test
+    void versoesDoPersonagemSaoContinuidadesETrocaDeAtorNao() {
+        // Superman: O Retorno continua os dois primeiros com Reeve: troca de ator na mesma saga
+        assertTrue(CATALOGO.porSlug("superman-1978").orElseThrow().filmes().contains(1452L));
+        assertEquals("superman-dceu", CATALOGO.porColecao(209131L).orElseThrow().slug());
+        // o Hulk de Norton e o de Ruffalo são a mesma saga do MCU; o de Ang Lee fica na franquia
+        Entrada hulkMcu = CATALOGO.porSlug("hulk-mcu").orElseThrow();
+        assertTrue(hulkMcu.filmes().containsAll(List.of(1724L, 24428L)));
+        assertFalse(hulkMcu.filmes().contains(1927L));
+        // o personagem das eras: o da franquia, herdado pela saga
+        assertEquals(List.of("Bruce Banner", "Hulk"), CATALOGO.personagem(hulkMcu));
+        assertEquals(List.of("Joker", "Arthur Fleck"), CATALOGO.personagem(CATALOGO.porSlug("coringa-todd-phillips").orElseThrow()));
+        assertTrue(CATALOGO.personagem(CATALOGO.porSlug("james-bond").orElseThrow()).isEmpty());
+    }
+
+    @Test
+    void obrasCurtasComIdentidadeNoCatalogo() {
+        for (String slug : List.of("kill-bill", "blade-runner", "tron", "duna", "de-volta-para-o-futuro", "o-poderoso-chefao", "mad-max")) {
+            assertTrue(CATALOGO.porSlug(slug).isPresent(), slug);
+        }
     }
 
     @Test
@@ -153,7 +178,7 @@ class CatalogoDeFranquiasTest {
 
     @Test
     void colecaoEmDuasFranquiasNaoSobe() {
-        Entrada b = new Entrada("b", "B", "B", Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, "b", null, null,
+        Entrada b = new Entrada("b", "B", "B", Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, "b", null, null, null,
                 List.of(2L, 1L), null, null, null, null);
         assertInvalido("já é de", entrada("a", "A", 1L), b);
     }
@@ -172,14 +197,14 @@ class CatalogoDeFranquiasTest {
     @Test
     void spinOffDeDuasOrigensNaoSobe() {
         Entrada a = entrada("a", "A", 1L);
-        Entrada c = new Entrada("c", "C", "C", Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, "c", null, null,
+        Entrada c = new Entrada("c", "C", "C", Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, "c", null, null, null,
                 List.of(3L), null, null, null, List.of(new RelacaoDeclarada(Relacao.DERIVADA_DE, "a"), new RelacaoDeclarada(Relacao.DERIVADA_DE, "b")));
         assertInvalido("mais de uma", a, entrada("b", "B", 2L), c);
     }
 
     @Test
     void sagaSemFranquiaNaoSobe() {
-        Entrada saga = new Entrada("s", "S", "S", Tipo.SAGA, Origem.ORIGINAL, Categoria.ACAO, null, null, "s", null, null,
+        Entrada saga = new Entrada("s", "S", "S", Tipo.SAGA, Origem.ORIGINAL, Categoria.ACAO, null, null, "s", null, null, null,
                 List.of(1L), null, null, null, null);
         assertInvalido("saga precisa", saga);
     }
@@ -191,19 +216,19 @@ class CatalogoDeFranquiasTest {
 
     @Test
     void montadaSemFilmesNaoSobe() {
-        Entrada vazia = new Entrada("v", "V", "V", Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, "v", null,
+        Entrada vazia = new Entrada("v", "V", "V", Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, "v", null, null,
                 9_000_000_099L, null, null, null, null, null);
         assertInvalido("sem filmes", vazia);
     }
 
     private static Entrada entrada(String slug, String nome, Long colecao) {
-        return new Entrada(slug, nome, nome, Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, nome, null, null,
+        return new Entrada(slug, nome, nome, Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, nome, null, null, null,
                 List.of(colecao), null, null, null, null);
     }
 
     private static Entrada comRelacao(Entrada e, Relacao tipo, String alvo) {
         return new Entrada(e.slug(), e.nome(), e.nomeOriginal(), e.tipo(), e.origem(), e.categoria(), e.estudio(),
-                e.generos(), e.descricao(), e.apelidos(), e.id(), e.colecoes(), e.filmes(), e.series(), e.partes(), List.of(new RelacaoDeclarada(tipo, alvo)));
+                e.generos(), e.descricao(), e.apelidos(), e.personagem(), e.id(), e.colecoes(), e.filmes(), e.series(), e.partes(), List.of(new RelacaoDeclarada(tipo, alvo)));
     }
 
     private static void assertInvalido(String trecho, Entrada... entradas) {
