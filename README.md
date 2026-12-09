@@ -25,6 +25,7 @@ O arquivo `src/main/resources/application.yaml` usa estas variáveis:
 | `DB_USER`      | Usuário do PostgreSQL                  |
 | `DB_PASSWORD`  | Senha do PostgreSQL                    |
 | `TMDB_API_KEY` | Chave da API do TMDB                   |
+| `TRAKT_CLIENT_ID` | Opcional: Client ID da Trakt, para as notas do Rotten Tomatoes |
 | `JWT_SECRET`   | Chave usada para assinar os tokens JWT |
 
 Exemplo:
@@ -336,6 +337,7 @@ A cada push na `main`, o workflow `Deploy` (`.github/workflows/deploy.yml`) roda
 | `COOKIE_DOMAIN`        | domínio do cookie de sessão, ex.: `nitrate.com.br` (para o Next também recebê-lo). Vazio em localhost |
 | `COOKIE_SECURE`        | opcional, padrão `true`; só desligue em desenvolvimento sem HTTPS           |
 | `TRUSTED_PROXIES`      | quantos proxies na frente da API escrevem no `X-Forwarded-For`, padrão `1` (o do Coolify). `0` ignora o header |
+| `TRAKT_CLIENT_ID`      | opcional; Client ID do app na [Trakt](https://developer.trakt.tv), para as notas do Rotten Tomatoes. Vazio, as páginas saem sem a nota |
 | `TMDB_BUDGET_PER_MINUTE` | opcional, padrão `1500`; chamadas ao TMDB por minuto, somando tudo. Acima disso, 503 |
 | `DB_POOL_MAX`          | opcional, padrão `10`; conexões simultâneas no pool do banco                |
 | `ASYNC_THREADS` / `ASYNC_QUEUE` | opcional, padrão `4` / `500`; tarefas em segundo plano (grafo, conquistas) |

@@ -63,6 +63,12 @@ tmdb:
   # chamadas ao TMDB por minuto, somando tudo; acima disso as rotas que dependem dele respondem 503
   budget-per-minute: ${TMDB_BUDGET_PER_MINUTE:1500}
 
+# Client ID do app Trakt (não é o Client Secret): dá acesso público às notas do Rotten Tomatoes.
+# Vazio, a integração fica desligada e as páginas seguem sem a nota.
+trakt:
+  client-id: ${TRAKT_CLIENT_ID:}
+  base-url: https://api.trakt.tv
+
 jwt:
   secret: ${JWT_SECRET}           # mínimo de 32 caracteres (HMAC-SHA256)
   expiration-ms: ${JWT_EXPIRATION_MS:86400000}

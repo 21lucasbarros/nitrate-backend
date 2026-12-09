@@ -28,6 +28,12 @@ tmdb:
   api-key: ${TMDB_API_KEY}
   base-url: https://api.themoviedb.org/3
 
+# opcional: Client ID do app Trakt (developer.trakt.tv), para as notas do Rotten Tomatoes.
+# Vazio, a integração fica desligada e as páginas seguem sem a nota.
+trakt:
+  client-id: ${TRAKT_CLIENT_ID:}
+  base-url: https://api.trakt.tv
+
 jwt:
   secret: ${JWT_SECRET}
   expiration-ms: 86400000

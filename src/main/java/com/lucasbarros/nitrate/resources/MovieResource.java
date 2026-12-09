@@ -7,6 +7,7 @@ import com.lucasbarros.nitrate.dto.PostersDTO;
 import com.lucasbarros.nitrate.dto.MovieSearchResultDTO;
 import com.lucasbarros.nitrate.dto.MovieStatsDTO;
 import com.lucasbarros.nitrate.dto.PageDTO;
+import com.lucasbarros.nitrate.dto.RottenTomatoesDTO;
 import com.lucasbarros.nitrate.dto.WatchProvidersDTO;
 import com.lucasbarros.nitrate.dto.ReviewDTO;
 import com.lucasbarros.nitrate.services.CatalogoFiltro;
@@ -14,6 +15,7 @@ import com.lucasbarros.nitrate.services.MovieService;
 import com.lucasbarros.nitrate.services.PosterService;
 import com.lucasbarros.nitrate.services.ProfileCoverService;
 import com.lucasbarros.nitrate.services.ReviewService;
+import com.lucasbarros.nitrate.services.RottenTomatoesService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,6 +41,9 @@ public class MovieResource {
 
     @Autowired
     private PosterService posterService;
+
+    @Autowired
+    private RottenTomatoesService rottenTomatoesService;
 
     @GetMapping(value = "/catalog")
     public PageDTO<MovieDTO> catalogo(@RequestParam(defaultValue = "0") int page,
@@ -118,5 +123,10 @@ public class MovieResource {
     @GetMapping(value = "/{id}/watch-providers")
     public WatchProvidersDTO ondeAssistir(@PathVariable Long id) {
         return movieService.ondeAssistir(id);
+    }
+
+    @GetMapping(value = "/{id}/rotten-tomatoes")
+    public RottenTomatoesDTO rottenTomatoes(@PathVariable Long id) {
+        return rottenTomatoesService.doFilme(id);
     }
 }

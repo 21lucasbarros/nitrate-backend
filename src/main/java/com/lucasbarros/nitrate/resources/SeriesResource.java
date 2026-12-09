@@ -7,6 +7,7 @@ import com.lucasbarros.nitrate.dto.PostersDTO;
 import com.lucasbarros.nitrate.dto.ReviewCommentDTO;
 import com.lucasbarros.nitrate.dto.ReviewCommentRequestDTO;
 import com.lucasbarros.nitrate.dto.ReviewEngagementDTO;
+import com.lucasbarros.nitrate.dto.RottenTomatoesDTO;
 import com.lucasbarros.nitrate.services.SeriesReviewSocialService;
 import com.lucasbarros.nitrate.dto.SeasonDTO;
 import com.lucasbarros.nitrate.dto.SeriesCollaborationAcceptDTO;
@@ -20,6 +21,7 @@ import com.lucasbarros.nitrate.dto.WatchProvidersDTO;
 import com.lucasbarros.nitrate.security.CustomUserDetails;
 import com.lucasbarros.nitrate.services.CatalogoFiltro;
 import com.lucasbarros.nitrate.services.PosterService;
+import com.lucasbarros.nitrate.services.RottenTomatoesService;
 import com.lucasbarros.nitrate.services.SeriesDiaryService;
 import com.lucasbarros.nitrate.services.SeriesReviewCollaborationService;
 import com.lucasbarros.nitrate.services.SeriesService;
@@ -42,6 +44,7 @@ public class SeriesResource {
     @Autowired private SeriesReviewSocialService seriesReviewSocialService;
     @Autowired private PosterService posterService;
     @Autowired private SeriesReviewCollaborationService collaborationService;
+    @Autowired private RottenTomatoesService rottenTomatoesService;
 
     // literais têm prioridade sobre /{id}
     @GetMapping("/search")
@@ -121,6 +124,11 @@ public class SeriesResource {
     @GetMapping("/{id}/watch-providers")
     public WatchProvidersDTO ondeAssistir(@PathVariable Long id) {
         return seriesService.ondeAssistir(id);
+    }
+
+    @GetMapping("/{id}/rotten-tomatoes")
+    public RottenTomatoesDTO rottenTomatoes(@PathVariable Long id) {
+        return rottenTomatoesService.daSerie(id);
     }
 
     @GetMapping("/{id}/stats")
