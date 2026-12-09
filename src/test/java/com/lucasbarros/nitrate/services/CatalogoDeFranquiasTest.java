@@ -50,32 +50,61 @@ class CatalogoDeFranquiasTest {
     }
 
     @Test
-    void spinOffsApontamParaAOrigem() {
+    void spinOffsViramPartesDaPrincipal() {
+        // as derivadas não são franquias à parte: são partes da principal, cada uma com a relíquia própria
         assertEquals(Set.of("creed:rocky", "minions:meu-malvado-favorito", "annabelle:invocacao-do-mal",
-                        "deadpool:x-men", "animais-fantasticos:harry-potter"),
-                CATALOGO.todas().stream().flatMap(e -> e.relacoes().stream()
-                                .filter(r -> r.tipo() == Relacao.DERIVADA_DE).map(r -> e.slug() + ":" + r.alvo()))
+                        "deadpool:x-men", "wolverine:x-men", "animais-fantasticos:harry-potter", "o-hobbit:o-senhor-dos-aneis",
+                        "king-kong:godzilla", "homem-de-ferro:mcu", "thor:mcu", "capitao-america:mcu", "vingadores:mcu"),
+                CATALOGO.todas().stream().flatMap(e -> e.partes().stream().map(p -> p.slug() + ":" + e.slug()))
                         .collect(Collectors.toSet()));
-        Entrada rocky = CATALOGO.porSlug("rocky").orElseThrow();
-        assertTrue(CATALOGO.vizinhas(rocky).stream()
-                .anyMatch(v -> v.vinculo() == Vinculo.HAS_SPIN_OFF && v.franquia().slug().equals("creed")));
+        assertTrue(CATALOGO.todas().stream().flatMap(e -> e.relacoes().stream()).noneMatch(r -> r.tipo() == Relacao.DERIVADA_DE));
+        for (String slug : List.of("creed", "minions", "annabelle", "deadpool", "animais-fantasticos", "o-hobbit", "king-kong")) {
+            assertTrue(CATALOGO.porSlug(slug).isEmpty(), slug);
+        }
+        // a coleção da parte é da principal (o endereço antigo redireciona) e é a chave da relíquia dela
+        Entrada harryPotter = CATALOGO.porSlug("harry-potter").orElseThrow();
+        assertEquals("harry-potter", CATALOGO.porColecao(435259L).orElseThrow().slug());
+        assertEquals(435259L, harryPotter.partes().getFirst().chave());
+        assertEquals(List.of(1241L), harryPotter.colecoes());
+        assertEquals(List.of(1241L, 435259L), harryPotter.todasAsColecoes());
+        // na franquia as partes não contam na relíquia dela; no universo, contam
+        assertFalse(harryPotter.partesContam());
+        assertTrue(CATALOGO.porSlug("mcu").orElseThrow().partesContam());
+        // King Kong vs. Godzilla: avulso da parte King Kong, e a franquia Godzilla o tem
+        assertEquals(List.of("godzilla"), CATALOGO.comFilmeAvulso(399566L).stream().map(Entrada::slug).toList());
     }
 
     @Test
-    void hobbitESenhorDosAneisNoMesmoUniverso() {
-        Entrada hobbit = CATALOGO.porSlug("o-hobbit").orElseThrow();
-        assertEquals(List.of(new Vizinha(Vinculo.SAME_UNIVERSE, CATALOGO.porSlug("o-senhor-dos-aneis").orElseThrow())),
-                CATALOGO.vizinhas(hobbit));
+    void parteComEnderecoDeOutraNaoSobe() {
+        Entrada a = entrada("a", "A", 1L);
+        Entrada b = new Entrada("b", "B", "B", Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, "b", null, null,
+                List.of(2L), null, null, List.of(new CatalogoDeFranquias.Parte("a", "A", List.of(3L), null)), null);
+        assertInvalido("repete um endereço", a, b);
     }
 
     @Test
-    void mcuContemAsFranquiasDosHerois() {
+    void parteSemColecaoNaoSobe() {
+        Entrada b = new Entrada("b", "B", "B", Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, "b", null, null,
+                List.of(2L), null, null, List.of(new CatalogoDeFranquias.Parte("p", "P", null, List.of(5L))), null);
+        assertInvalido("sem coleção", b);
+    }
+
+    @Test
+    void mcuJuntaAsColecoesDosHerois() {
         Entrada mcu = CATALOGO.porSlug("mcu").orElseThrow();
         assertEquals(Tipo.UNIVERSO, mcu.tipo());
-        assertEquals(Set.of("homem-de-ferro", "thor", "capitao-america", "vingadores", "homem-aranha-mcu"),
-                CATALOGO.filhas(mcu).stream().map(Entrada::slug).collect(Collectors.toSet()));
-        // Deadpool, Quarteto Fantástico e Homem-Aranha aparecem no MCU sem fazer parte dele
-        assertEquals(Set.of("deadpool", "quarteto-fantastico", "homem-aranha"), CATALOGO.vizinhas(mcu).stream()
+        // Homem de Ferro, Thor, Capitão América e Vingadores não são franquias à parte: as coleções são do
+        // MCU (o endereço antigo redireciona) e a busca acha o MCU pelos nomes delas
+        for (long colecao : List.of(131292L, 131296L, 131295L, 86311L)) {
+            assertEquals("mcu", CATALOGO.porColecao(colecao).orElseThrow().slug());
+        }
+        assertEquals(List.of(131292L, 131296L, 131295L, 86311L), mcu.partes().stream().map(CatalogoDeFranquias.Parte::chave).toList());
+        assertTrue(CATALOGO.porSlug("homem-de-ferro").isEmpty());
+        assertTrue(mcu.nomesNaBusca().containsAll(List.of("Homem de Ferro", "Thor", "Capitão América", "Vingadores")));
+        // só o Homem-Aranha do MCU continua à parte: é uma das versões do Homem-Aranha
+        assertEquals(Set.of("homem-aranha-mcu"), CATALOGO.filhas(mcu).stream().map(Entrada::slug).collect(Collectors.toSet()));
+        // X-Men (com Deadpool), Quarteto Fantástico e Homem-Aranha aparecem no MCU sem fazer parte dele
+        assertEquals(Set.of("x-men", "quarteto-fantastico", "homem-aranha"), CATALOGO.vizinhas(mcu).stream()
                 .filter(v -> v.vinculo() == Vinculo.FEATURES).map(v -> v.franquia().slug()).collect(Collectors.toSet()));
     }
 
@@ -100,6 +129,7 @@ class CatalogoDeFranquiasTest {
     @Test
     void colecaoJuntadaApontaParaAFranquia() {
         assertEquals("alien", CATALOGO.porColecao(135416L).orElseThrow().slug());
+        assertEquals("x-men", CATALOGO.porColecao(453993L).orElseThrow().slug());
         assertEquals("dcu", CATALOGO.porColecao(1540907L).orElseThrow().slug());
         assertTrue(CATALOGO.porColecao(999_999_999L).isEmpty());
         assertTrue(CATALOGO.porColecao(null).isEmpty());
@@ -123,8 +153,8 @@ class CatalogoDeFranquiasTest {
 
     @Test
     void colecaoEmDuasFranquiasNaoSobe() {
-        Entrada b = new Entrada("b", "B", "B", Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, "b", null,
-                List.of(2L, 1L), null, null, null);
+        Entrada b = new Entrada("b", "B", "B", Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, "b", null, null,
+                List.of(2L, 1L), null, null, null, null);
         assertInvalido("já é de", entrada("a", "A", 1L), b);
     }
 
@@ -142,15 +172,15 @@ class CatalogoDeFranquiasTest {
     @Test
     void spinOffDeDuasOrigensNaoSobe() {
         Entrada a = entrada("a", "A", 1L);
-        Entrada c = new Entrada("c", "C", "C", Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, "c", null,
-                List.of(3L), null, null, List.of(new RelacaoDeclarada(Relacao.DERIVADA_DE, "a"), new RelacaoDeclarada(Relacao.DERIVADA_DE, "b")));
+        Entrada c = new Entrada("c", "C", "C", Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, "c", null, null,
+                List.of(3L), null, null, null, List.of(new RelacaoDeclarada(Relacao.DERIVADA_DE, "a"), new RelacaoDeclarada(Relacao.DERIVADA_DE, "b")));
         assertInvalido("mais de uma", a, entrada("b", "B", 2L), c);
     }
 
     @Test
     void sagaSemFranquiaNaoSobe() {
-        Entrada saga = new Entrada("s", "S", "S", Tipo.SAGA, Origem.ORIGINAL, Categoria.ACAO, null, null, "s", null,
-                List.of(1L), null, null, null);
+        Entrada saga = new Entrada("s", "S", "S", Tipo.SAGA, Origem.ORIGINAL, Categoria.ACAO, null, null, "s", null, null,
+                List.of(1L), null, null, null, null);
         assertInvalido("saga precisa", saga);
     }
 
@@ -161,19 +191,19 @@ class CatalogoDeFranquiasTest {
 
     @Test
     void montadaSemFilmesNaoSobe() {
-        Entrada vazia = new Entrada("v", "V", "V", Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, "v",
-                9_000_000_099L, null, null, null, null);
+        Entrada vazia = new Entrada("v", "V", "V", Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, "v", null,
+                9_000_000_099L, null, null, null, null, null);
         assertInvalido("sem filmes", vazia);
     }
 
     private static Entrada entrada(String slug, String nome, Long colecao) {
-        return new Entrada(slug, nome, nome, Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, nome, null,
-                List.of(colecao), null, null, null);
+        return new Entrada(slug, nome, nome, Tipo.FRANQUIA, Origem.ORIGINAL, Categoria.ACAO, null, null, nome, null, null,
+                List.of(colecao), null, null, null, null);
     }
 
     private static Entrada comRelacao(Entrada e, Relacao tipo, String alvo) {
         return new Entrada(e.slug(), e.nome(), e.nomeOriginal(), e.tipo(), e.origem(), e.categoria(), e.estudio(),
-                e.generos(), e.descricao(), e.id(), e.colecoes(), e.filmes(), e.series(), List.of(new RelacaoDeclarada(tipo, alvo)));
+                e.generos(), e.descricao(), e.apelidos(), e.id(), e.colecoes(), e.filmes(), e.series(), e.partes(), List.of(new RelacaoDeclarada(tipo, alvo)));
     }
 
     private static void assertInvalido(String trecho, Entrada... entradas) {

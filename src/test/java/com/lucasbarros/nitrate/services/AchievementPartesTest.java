@@ -1,0 +1,146 @@
+package com.lucasbarros.nitrate.services;
+
+import com.lucasbarros.nitrate.dto.FranchiseProgressDTO;
+import com.lucasbarros.nitrate.entities.Franchise;
+import com.lucasbarros.nitrate.entities.User;
+import com.lucasbarros.nitrate.entities.UserAchievement;
+import com.lucasbarros.nitrate.repositories.NotificationRepository;
+import com.lucasbarros.nitrate.repositories.ReviewRepository;
+import com.lucasbarros.nitrate.repositories.UserAchievementRepository;
+import com.lucasbarros.nitrate.tmdb.dto.TmdbCollectionDetailDTO;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+// as partes de uma franquia (Homem de Ferro no MCU, Animais Fantásticos em Harry Potter) valem a
+// relíquia própria, sem precisar completar a franquia toda (sem banco nem TMDB)
+@ExtendWith(MockitoExtension.class)
+class AchievementPartesTest {
+
+    @Mock private UserAchievementRepository achievementRepository;
+    @Mock private ReviewRepository reviewRepository;
+    @Mock private NotificationRepository notificationRepository;
+    @Mock private FranchiseService franchiseService;
+    @InjectMocks private AchievementService service;
+
+    private User ana;
+
+    @BeforeEach
+    void setUp() {
+        ana = new User("Ana", "ana", "ana@x.com", "hash");
+        ana.setId(1L);
+    }
+
+    @Test
+    void osTresDoHomemDeFerroValemARelicaDeleSemOMcuTodo() {
+        // o MCU (universo: as partes contam nele) com a trilogia do Homem de Ferro e dois do Thor
+        List<TmdbCollectionDetailDTO.Part> homemDeFerro = List.of(filme(1726, "2008-04-30"), filme(10138, "2010-04-28"), filme(68721, "2013-04-18"));
+        List<TmdbCollectionDetailDTO.Part> thor = List.of(filme(10195, "2011-04-21"), filme(76338, "2013-10-30"));
+        List<TmdbCollectionDetailDTO.Part> todos = new ArrayList<>(homemDeFerro);
+        todos.addAll(thor);
+        FranchiseService.Saga saga = saga("mcu", 9_000_000_001L, todos, ids(todos), List.of(
+                new FranchiseService.ParteDaSaga("homem-de-ferro", 131292L, "Homem de Ferro", "/hf.jpg", homemDeFerro),
+                new FranchiseService.ParteDaSaga("thor", 131296L, "Thor", "/thor.jpg", thor)));
+        assistiu(1726L, 10138L, 68721L);
+
+        FranchiseProgressDTO progresso = service.progressoNaFranquia(ana, "homem-de-ferro");
+
+        // o MCU fica em 3 de 5, sem relíquia; o Homem de Ferro, completo, ganha a dele; o Thor, não
+        assertEquals(3, progresso.watched());
+        assertEquals(5, progresso.total());
+        assertNull(progresso.achievement());
+        FranchiseProgressDTO.Part ferro = progresso.parts().getFirst();
+        assertEquals("homem-de-ferro", ferro.slug());
+        assertEquals(3, ferro.watched());
+        assertEquals(3, ferro.total());
+        assertNotNull(ferro.achievement());
+        assertNull(progresso.parts().get(1).achievement());
+
+        UserAchievement reliquia = salva();
+        assertEquals(UserAchievement.FRANQUIA_COMPLETA, reliquia.getType());
+        assertEquals(131292L, reliquia.getPersonTmdbId());
+        assertEquals("Homem de Ferro", reliquia.getPersonName());
+        verify(notificationRepository).save(any());
+    }
+
+    @Test
+    void harryPotterCompletoSemAnimaisFantasticos() {
+        // na franquia (não universo) os filmes da parte não contam na relíquia dela
+        List<TmdbCollectionDetailDTO.Part> harry = new ArrayList<>();
+        for (int i = 0; i < 8; i++) harry.add(filme(670 + i, (2001 + i) + "-11-16"));
+        List<TmdbCollectionDetailDTO.Part> animais = List.of(filme(259316, "2016-11-17"), filme(338952, "2018-11-14"), filme(338953, "2022-04-06"));
+        List<TmdbCollectionDetailDTO.Part> todos = new ArrayList<>(harry);
+        todos.addAll(animais);
+        FranchiseService.Saga saga = saga("harry-potter", 1241L, todos, ids(harry), List.of(
+                new FranchiseService.ParteDaSaga("animais-fantasticos", 435259L, "Animais Fantásticos", "/af.jpg", animais)));
+        assistiu(ids(harry).toArray(Long[]::new));
+
+        FranchiseProgressDTO progresso = service.progressoNaFranquia(ana, "harry-potter");
+
+        assertEquals(8, progresso.watched());
+        assertEquals(8, progresso.total());
+        assertNotNull(progresso.achievement());
+        assertEquals(1241L, salva().getPersonTmdbId());
+        FranchiseProgressDTO.Part parte = progresso.parts().getFirst();
+        assertEquals(0, parte.watched());
+        assertEquals(3, parte.total());
+        assertNull(parte.achievement());
+    }
+
+    private FranchiseService.Saga saga(String slug, long chave, List<TmdbCollectionDetailDTO.Part> filmes, Set<Long> nucleo,
+                                       List<FranchiseService.ParteDaSaga> partes) {
+        Franchise franquia = new Franchise(slug);
+        franquia.setSlug(slug);
+        franquia.setTmdbCollectionId(chave);
+        TmdbCollectionDetailDTO colecao = new TmdbCollectionDetailDTO();
+        colecao.setId(chave);
+        colecao.setName(slug);
+        FranchiseService.Saga saga = new FranchiseService.Saga(franquia, colecao, filmes, nucleo, partes);
+        when(franchiseService.porSlug(any())).thenReturn(franquia);
+        when(franchiseService.saga(franquia)).thenReturn(saga);
+        when(achievementRepository.save(any(UserAchievement.class))).thenAnswer(i -> i.getArgument(0));
+        return saga;
+    }
+
+    private void assistiu(Long... tmdbIds) {
+        when(reviewRepository.findTmdbIdsAssistidos(eq(ana), anyCollection())).thenReturn(List.of(tmdbIds));
+    }
+
+    private UserAchievement salva() {
+        ArgumentCaptor<UserAchievement> salva = ArgumentCaptor.forClass(UserAchievement.class);
+        verify(achievementRepository).save(salva.capture());
+        return salva.getValue();
+    }
+
+    private static TmdbCollectionDetailDTO.Part filme(long id, String estreia) {
+        TmdbCollectionDetailDTO.Part filme = new TmdbCollectionDetailDTO.Part();
+        filme.setId(id);
+        filme.setTitle("Filme " + id);
+        filme.setReleaseDate(estreia);
+        return filme;
+    }
+
+    private static Set<Long> ids(List<TmdbCollectionDetailDTO.Part> filmes) {
+        Set<Long> ids = new LinkedHashSet<>();
+        filmes.forEach(f -> ids.add(f.getId()));
+        return ids;
+    }
+}

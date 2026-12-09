@@ -54,17 +54,44 @@ public final class CatalogoDeFranquias {
     /**
      * Uma franquia do arquivo. `id`: o da franquia montada sem coleção no TMDB (ids sintéticos, fora
      * da faixa do TMDB); sem ele, é a primeira coleção. As outras coleções são juntadas a ela (o
-     * endereço da franquia delas redireciona para esta).
+     * endereço da franquia delas redireciona para esta). `apelidos`: os nomes pelos quais a busca
+     * também acha a franquia (as do MCU, que não são franquias à parte: "Homem de Ferro" → MCU).
+     * `partes`: as que viraram parte desta (ver Parte).
      */
     public record Entrada(String slug, String nome, String nomeOriginal, Tipo tipo, Origem origem, Categoria categoria,
-                          String estudio, List<String> generos, String descricao, Long id, List<Long> colecoes,
-                          List<Long> filmes, List<Long> series, List<RelacaoDeclarada> relacoes) {
+                          String estudio, List<String> generos, String descricao, List<String> apelidos, Long id,
+                          List<Long> colecoes, List<Long> filmes, List<Long> series, List<Parte> partes,
+                          List<RelacaoDeclarada> relacoes) {
         public Entrada {
             generos = generos == null ? List.of() : List.copyOf(generos);
+            apelidos = apelidos == null ? List.of() : List.copyOf(apelidos);
             colecoes = colecoes == null ? List.of() : List.copyOf(colecoes);
             filmes = filmes == null ? List.of() : List.copyOf(filmes);
             series = series == null ? List.of() : List.copyOf(series);
+            partes = partes == null ? List.of() : List.copyOf(partes);
             relacoes = relacoes == null ? List.of() : List.copyOf(relacoes);
+        }
+
+        /** as coleções da franquia e as das partes: todas são desta (o endereço da franquia delas redireciona) */
+        public List<Long> todasAsColecoes() {
+            List<Long> todas = new ArrayList<>(colecoes);
+            partes.forEach(p -> todas.addAll(p.colecoes()));
+            return todas;
+        }
+
+        /** os filmes avulsos da franquia e os das partes, sem repetir */
+        public List<Long> todosOsFilmes() {
+            Set<Long> todos = new LinkedHashSet<>(filmes);
+            partes.forEach(p -> todos.addAll(p.filmes()));
+            return List.copyOf(todos);
+        }
+
+        /**
+         * Se os filmes das partes contam na relíquia desta: no universo sim (o MCU completo tem o Homem
+         * de Ferro); na franquia não (Harry Potter completo são os oito, sem Animais Fantásticos).
+         */
+        public boolean partesContam() {
+            return tipo == Tipo.UNIVERSO;
         }
 
         /** a chave na coluna tmdb_collection_id: o id sintético ou a primeira coleção */
@@ -75,6 +102,33 @@ public final class CatalogoDeFranquias {
         /** montada à mão: sem coleção principal no TMDB (MCU, DCU, Batman...) */
         public boolean montada() {
             return id != null;
+        }
+
+        /** os nomes que a busca compara: o do catálogo, o original e os apelidos */
+        public List<String> nomesNaBusca() {
+            List<String> nomes = new ArrayList<>(Arrays.asList(nome, nomeOriginal));
+            nomes.addAll(apelidos);
+            nomes.removeIf(Objects::isNull);
+            return nomes;
+        }
+    }
+
+    /**
+     * Uma série de filmes que era franquia à parte e foi juntada a outra maior, onde já estava (Homem
+     * de Ferro no MCU, Animais Fantásticos em Harry Potter, Creed em Rocky). Os filmes aparecem na
+     * página da maior, mas a parte guarda a relíquia própria: ver os três do Homem de Ferro vale a do
+     * Homem de Ferro, sem precisar do MCU todo. A chave da relíquia é a primeira coleção (a mesma de
+     * quando era franquia, então quem já tinha continua com ela).
+     */
+    public record Parte(String slug, String nome, List<Long> colecoes, List<Long> filmes) {
+        public Parte {
+            colecoes = colecoes == null ? List.of() : List.copyOf(colecoes);
+            filmes = filmes == null ? List.of() : List.copyOf(filmes);
+        }
+
+        /** a chave da relíquia da parte, na coluna da coleção */
+        public Long chave() {
+            return colecoes.isEmpty() ? null : colecoes.getFirst();
         }
     }
 
@@ -99,7 +153,7 @@ public final class CatalogoDeFranquias {
         for (Entrada e : this.entradas) {
             porSlug.put(e.slug(), e);
             porPrincipal.put(e.principal(), e);
-            e.colecoes().forEach(c -> porColecao.put(c, e));
+            e.todasAsColecoes().forEach(c -> porColecao.put(c, e));
         }
         for (Entrada e : this.entradas) {
             for (RelacaoDeclarada r : e.relacoes()) {
@@ -137,8 +191,8 @@ public final class CatalogoDeFranquias {
 
     /**
      * O que impede o catálogo de subir: endereço, nome ou id repetidos, coleção em duas franquias,
-     * franquia sem filmes, relação para quem não existe ou para si mesma, ciclo de PARTE_DE e spin-off
-     * de mais de uma origem.
+     * franquia sem filmes, parte sem coleção ou com o endereço de outra, relação para quem não existe ou
+     * para si mesma, ciclo de PARTE_DE e spin-off de mais de uma origem.
      */
     private void validar() {
         Set<String> slugs = new HashSet<>();
@@ -155,11 +209,20 @@ public final class CatalogoDeFranquias {
             exigir(e.descricao() != null && !e.descricao().isBlank(), quem + ": sem descrição");
             exigir(e.principal() != null, quem + ": sem coleção nem id");
             exigir(principais.add(e.principal()), quem + ": id repetido " + e.principal());
-            for (Long c : e.colecoes()) {
+            for (Long c : e.todasAsColecoes()) {
                 String outra = colecoes.putIfAbsent(c, e.slug());
                 exigir(outra == null, quem + ": a coleção " + c + " já é de " + outra);
             }
             exigir(new HashSet<>(e.filmes()).size() == e.filmes().size(), quem + ": filme repetido");
+            for (Parte p : e.partes()) {
+                exigir(p.slug() != null && p.slug().matches("[a-z0-9]+(-[a-z0-9]+)*"), quem + ": parte com endereço inválido");
+                exigir(p.nome() != null && !p.nome().isBlank(), quem + ": parte " + p.slug() + " sem nome");
+                exigir(p.chave() != null, quem + ": parte " + p.slug() + " sem coleção");
+            }
+        }
+        // o endereço de uma parte é o da franquia que ela era: não pode ser o de uma do catálogo
+        for (Entrada e : entradas) {
+            for (Parte p : e.partes()) exigir(slugs.add(p.slug()), "franquia " + e.slug() + ": a parte " + p.slug() + " repete um endereço");
         }
         for (Long id : principais) {
             String dona = colecoes.get(id);
@@ -195,7 +258,7 @@ public final class CatalogoDeFranquias {
         }
         for (Entrada e : entradas) {
             boolean temFilhas = entradas.stream().anyMatch(o -> pais(o, indice).contains(e.slug()));
-            exigir(!e.colecoes().isEmpty() || !e.filmes().isEmpty() || temFilhas, "franquia " + e.slug() + ": sem filmes");
+            exigir(!e.todasAsColecoes().isEmpty() || !e.todosOsFilmes().isEmpty() || temFilhas, "franquia " + e.slug() + ": sem filmes");
         }
     }
 
@@ -254,7 +317,7 @@ public final class CatalogoDeFranquias {
     /** as franquias que listam o filme como avulso, da mais específica (sem filhas que também o listam) */
     public List<Entrada> comFilmeAvulso(Long tmdbId) {
         if (tmdbId == null) return List.of();
-        return entradas.stream().filter(e -> e.filmes().contains(tmdbId))
+        return entradas.stream().filter(e -> e.todosOsFilmes().contains(tmdbId))
                 .sorted(Comparator.comparingInt((Entrada e) -> ancestrais(e).size()).reversed())
                 .toList();
     }

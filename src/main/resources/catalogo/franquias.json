@@ -19,31 +19,19 @@
       "slug": "harry-potter", "nome": "Harry Potter", "nomeOriginal": "Harry Potter",
       "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "FICCAO_FANTASIA",
       "estudio": "Warner Bros.", "generos": ["Fantasia", "Aventura"],
-      "descricao": "Os oito filmes baseados nos livros de J.K. Rowling, dos primeiros anos de Harry em Hogwarts à batalha final contra Voldemort.",
-      "colecoes": [1241]
-    },
-    {
-      "slug": "animais-fantasticos", "nome": "Animais Fantásticos", "nomeOriginal": "Fantastic Beasts",
-      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "FICCAO_FANTASIA",
-      "estudio": "Warner Bros.", "generos": ["Fantasia", "Aventura"],
-      "descricao": "As aventuras de Newt Scamander décadas antes de Harry Potter, no mesmo mundo bruxo, com roteiros de J.K. Rowling.",
-      "colecoes": [435259],
-      "relacoes": [{ "tipo": "DERIVADA_DE", "alvo": "harry-potter" }]
+      "descricao": "Os oito filmes baseados nos livros de J.K. Rowling, dos primeiros anos de Harry em Hogwarts à batalha final contra Voldemort, e Animais Fantásticos, as aventuras de Newt Scamander no mesmo mundo bruxo, décadas antes.",
+      "apelidos": ["Animais Fantásticos", "Fantastic Beasts", "Mundo Bruxo", "Wizarding World"],
+      "colecoes": [1241],
+      "partes": [{ "slug": "animais-fantasticos", "nome": "Animais Fantásticos", "colecoes": [435259] }]
     },
     {
       "slug": "o-senhor-dos-aneis", "nome": "O Senhor dos Anéis", "nomeOriginal": "The Lord of the Rings",
       "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "FICCAO_FANTASIA",
       "estudio": "New Line Cinema", "generos": ["Fantasia", "Aventura"],
-      "descricao": "A trilogia de Peter Jackson baseada na obra de J.R.R. Tolkien: a jornada da Sociedade do Anel para destruir o Um Anel na Terra-média.",
+      "descricao": "A trilogia de Peter Jackson baseada na obra de J.R.R. Tolkien: a jornada da Sociedade do Anel para destruir o Um Anel na Terra-média, e O Hobbit, a viagem de Bilbo até a Montanha Solitária sessenta anos antes.",
+      "apelidos": ["O Hobbit", "The Hobbit", "Terra-média", "Middle-earth"],
       "colecoes": [119],
-      "relacoes": [{ "tipo": "MESMO_UNIVERSO", "alvo": "o-hobbit" }]
-    },
-    {
-      "slug": "o-hobbit", "nome": "O Hobbit", "nomeOriginal": "The Hobbit",
-      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "FICCAO_FANTASIA",
-      "estudio": "New Line Cinema e Warner Bros.", "generos": ["Fantasia", "Aventura"],
-      "descricao": "A trilogia de Peter Jackson sobre a viagem de Bilbo Bolseiro com os anões até a Montanha Solitária, sessenta anos antes de O Senhor dos Anéis.",
-      "colecoes": [121938]
+      "partes": [{ "slug": "o-hobbit", "nome": "O Hobbit", "colecoes": [121938] }]
     },
     {
       "slug": "duna", "nome": "Duna", "nomeOriginal": "Dune",
@@ -120,16 +108,10 @@
       "slug": "godzilla", "nome": "Godzilla", "nomeOriginal": "Gojira",
       "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "FICCAO_FANTASIA",
       "estudio": "Toho e Legendary Pictures", "generos": ["Ficção científica", "Ação"],
-      "descricao": "O monstro criado pela Toho em 1954: as eras japonesas Heisei e Millennium, Shin Godzilla, Godzilla Minus One, a versão americana de 1998 e o MonsterVerse da Legendary.",
+      "descricao": "O monstro criado pela Toho em 1954: as eras japonesas Heisei e Millennium, Shin Godzilla, Godzilla Minus One, a versão americana de 1998 e o MonsterVerse da Legendary, onde enfrenta King Kong, o gorila gigante da Ilha da Caveira, de 1933 às versões de 1976 e 2005.",
+      "apelidos": ["King Kong", "Kong", "MonsterVerse"],
       "colecoes": [535313, 1539140, 374511, 374512], "filmes": [1678, 929, 315011, 940721],
-      "relacoes": [{ "tipo": "CROSSOVER", "alvo": "king-kong" }]
-    },
-    {
-      "slug": "king-kong", "nome": "King Kong", "nomeOriginal": "King Kong",
-      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "FICCAO_FANTASIA",
-      "estudio": "RKO, Universal e Legendary Pictures", "generos": ["Aventura", "Ficção científica"],
-      "descricao": "O gorila gigante da Ilha da Caveira, de 1933 às versões de 1976 e 2005 e ao MonsterVerse, onde enfrenta Godzilla.",
-      "colecoes": [135495, 135498], "filmes": [254, 293167, 399566, 823464]
+      "partes": [{ "slug": "king-kong", "nome": "King Kong", "colecoes": [135495, 135498], "filmes": [254, 293167, 399566, 823464] }]
     },
     {
       "slug": "transformers", "nome": "Transformers", "nomeOriginal": "Transformers",
@@ -192,65 +174,30 @@
       "slug": "mcu", "nome": "Universo Cinematográfico Marvel", "nomeOriginal": "Marvel Cinematic Universe",
       "tipo": "UNIVERSO", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
       "estudio": "Marvel Studios", "generos": ["Super-heróis", "Ação", "Ficção científica"],
-      "descricao": "Os filmes e as séries do Marvel Studios numa só continuidade, da Saga do Infinito à do Multiverso.",
+      "descricao": "Os filmes e as séries do Marvel Studios numa só continuidade, da Saga do Infinito à do Multiverso: Homem de Ferro, Thor, Capitão América, Vingadores e os outros heróis da Marvel.",
+      "apelidos": ["Homem de Ferro", "Iron Man", "Thor", "Capitão América", "Captain America", "Vingadores", "Avengers"],
       "id": 9000000001,
+      "partes": [
+        { "slug": "homem-de-ferro", "nome": "Homem de Ferro", "colecoes": [131292] },
+        { "slug": "thor", "nome": "Thor", "colecoes": [131296] },
+        { "slug": "capitao-america", "nome": "Capitão América", "colecoes": [131295] },
+        { "slug": "vingadores", "nome": "Vingadores", "colecoes": [86311] }
+      ],
       "filmes": [1726, 1724, 10138, 10195, 1771, 24428, 68721, 76338, 100402, 118340, 99861, 102899, 271110, 284052, 283995, 315635, 284053, 284054, 299536, 363088, 299537, 299534, 429617, 497698, 566525, 524434, 634649, 453395, 616037, 505642, 640146, 447365, 609681, 533535, 822119, 986056, 617126, 1003596, 1003598, 969681],
       "series": [85271, 88396, 84958, 91363, 88329, 92749, 92782, 92783, 114472, 122226, 138501, 202555, 114471, 138503, 138505, 213375]
-    },
-    {
-      "slug": "homem-de-ferro", "nome": "Homem de Ferro", "nomeOriginal": "Iron Man",
-      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
-      "estudio": "Marvel Studios", "generos": ["Super-heróis", "Ação"],
-      "descricao": "A trilogia de Tony Stark, que abriu o Universo Cinematográfico Marvel em 2008.",
-      "colecoes": [131292],
-      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "mcu" }]
-    },
-    {
-      "slug": "thor", "nome": "Thor", "nomeOriginal": "Thor",
-      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
-      "estudio": "Marvel Studios", "generos": ["Super-heróis", "Ação", "Fantasia"],
-      "descricao": "Os filmes solo do deus do trovão no Universo Cinematográfico Marvel.",
-      "colecoes": [131296],
-      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "mcu" }]
-    },
-    {
-      "slug": "capitao-america", "nome": "Capitão América", "nomeOriginal": "Captain America",
-      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
-      "estudio": "Marvel Studios", "generos": ["Super-heróis", "Ação"],
-      "descricao": "Os filmes solo de Steve Rogers e, depois, de Sam Wilson no Universo Cinematográfico Marvel.",
-      "colecoes": [131295],
-      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "mcu" }]
-    },
-    {
-      "slug": "vingadores", "nome": "Vingadores", "nomeOriginal": "The Avengers",
-      "tipo": "SAGA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
-      "estudio": "Marvel Studios", "generos": ["Super-heróis", "Ação"],
-      "descricao": "Os filmes que reúnem os heróis do Universo Cinematográfico Marvel.",
-      "colecoes": [86311],
-      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "mcu" }]
     },
     {
       "slug": "x-men", "nome": "X-Men", "nomeOriginal": "X-Men",
       "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
       "estudio": "20th Century Fox", "generos": ["Super-heróis", "Ação", "Ficção científica"],
-      "descricao": "Os mutantes da Marvel no cinema da Fox, de 2000 a Fênix Negra, com a trilogia do Wolverine.",
-      "colecoes": [748]
-    },
-    {
-      "slug": "wolverine", "nome": "Wolverine", "nomeOriginal": "The Wolverine",
-      "tipo": "SAGA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
-      "estudio": "20th Century Fox", "generos": ["Super-heróis", "Ação"],
-      "descricao": "A trilogia solo de Hugh Jackman como Logan, de X-Men Origens a Logan.",
-      "colecoes": [453993],
-      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "x-men" }]
-    },
-    {
-      "slug": "deadpool", "nome": "Deadpool", "nomeOriginal": "Deadpool",
-      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
-      "estudio": "20th Century Fox e Marvel Studios", "generos": ["Super-heróis", "Ação", "Comédia"],
-      "descricao": "O mercenário tagarela de Ryan Reynolds: dois filmes no universo X-Men da Fox e Deadpool & Wolverine, já no Universo Cinematográfico Marvel.",
-      "colecoes": [448150],
-      "relacoes": [{ "tipo": "DERIVADA_DE", "alvo": "x-men" }, { "tipo": "APARECE_EM", "alvo": "mcu" }]
+      "descricao": "Os mutantes da Marvel no cinema da Fox, de 2000 a Fênix Negra, com a trilogia solo de Hugh Jackman como Wolverine, de X-Men Origens a Logan, e o Deadpool de Ryan Reynolds, que chega ao Universo Cinematográfico Marvel em Deadpool & Wolverine.",
+      "apelidos": ["Wolverine", "Logan", "Deadpool"],
+      "colecoes": [748],
+      "partes": [
+        { "slug": "wolverine", "nome": "Wolverine", "colecoes": [453993] },
+        { "slug": "deadpool", "nome": "Deadpool", "colecoes": [448150] }
+      ],
+      "relacoes": [{ "tipo": "APARECE_EM", "alvo": "mcu" }]
     },
     {
       "slug": "homem-aranha", "nome": "Homem-Aranha", "nomeOriginal": "Spider-Man",
@@ -304,9 +251,9 @@
       "slug": "dcu", "nome": "Universo DC (DCU)", "nomeOriginal": "DC Universe",
       "tipo": "UNIVERSO", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
       "estudio": "DC Studios", "generos": ["Super-heróis", "Ação"],
-      "descricao": "O universo de James Gunn e Peter Safran, a partir de Comando das Criaturas.",
+      "descricao": "O universo de James Gunn e Peter Safran, a partir de Comando das Criaturas, com O Esquadrão Suicida e Besouro Azul, que vieram antes e continuam valendo nele.",
       "id": 9000000002, "colecoes": [1540907],
-      "filmes": [1061474, 1081003, 1400940, 1523140],
+      "filmes": [436969, 565770, 1061474, 1081003, 1400940, 1523140],
       "series": [219543, 110492, 95350]
     },
     {
@@ -426,16 +373,10 @@
       "slug": "rocky", "nome": "Rocky", "nomeOriginal": "Rocky",
       "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "DRAMA_COMEDIA",
       "estudio": "United Artists e MGM", "generos": ["Drama", "Esporte"],
-      "descricao": "Sylvester Stallone como Rocky Balboa, o boxeador da Filadélfia, em seis filmes de 1976 a 2006.",
-      "colecoes": [1575]
-    },
-    {
-      "slug": "creed", "nome": "Creed", "nomeOriginal": "Creed",
-      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "DRAMA_COMEDIA",
-      "estudio": "MGM e Warner Bros.", "generos": ["Drama", "Esporte"],
-      "descricao": "Adonis Creed, filho de Apollo, treinado por Rocky Balboa: a continuação de Rocky com protagonista próprio.",
-      "colecoes": [553717],
-      "relacoes": [{ "tipo": "DERIVADA_DE", "alvo": "rocky" }]
+      "descricao": "Sylvester Stallone como Rocky Balboa, o boxeador da Filadélfia, em seis filmes de 1976 a 2006, e Creed, com Adonis, o filho de Apollo, treinado por Rocky.",
+      "apelidos": ["Creed"],
+      "colecoes": [1575],
+      "partes": [{ "slug": "creed", "nome": "Creed", "colecoes": [553717] }]
     },
     {
       "slug": "rambo", "nome": "Rambo", "nomeOriginal": "Rambo",
@@ -547,16 +488,10 @@
       "slug": "meu-malvado-favorito", "nome": "Meu Malvado Favorito", "nomeOriginal": "Despicable Me",
       "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ANIMACAO",
       "estudio": "Illumination", "generos": ["Animação", "Comédia"],
-      "descricao": "Gru, o vilão que vira pai de três meninas, e os seus Minions.",
-      "colecoes": [86066]
-    },
-    {
-      "slug": "minions", "nome": "Minions", "nomeOriginal": "Minions",
-      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ANIMACAO",
-      "estudio": "Illumination", "generos": ["Animação", "Comédia"],
-      "descricao": "Os ajudantes amarelos de Gru em filmes próprios, passados antes de Meu Malvado Favorito.",
-      "colecoes": [544669],
-      "relacoes": [{ "tipo": "DERIVADA_DE", "alvo": "meu-malvado-favorito" }]
+      "descricao": "Gru, o vilão que vira pai de três meninas, e os seus Minions, também em filmes próprios, passados antes de Meu Malvado Favorito.",
+      "apelidos": ["Minions"],
+      "colecoes": [86066],
+      "partes": [{ "slug": "minions", "nome": "Minions", "colecoes": [544669] }]
     },
     {
       "slug": "a-era-do-gelo", "nome": "A Era do Gelo", "nomeOriginal": "Ice Age",
@@ -718,16 +653,10 @@
       "slug": "invocacao-do-mal", "nome": "Invocação do Mal", "nomeOriginal": "The Conjuring",
       "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "TERROR",
       "estudio": "New Line Cinema", "generos": ["Terror", "Sobrenatural"],
-      "descricao": "Os casos dos investigadores paranormais Ed e Lorraine Warren, iniciados por James Wan em 2013.",
-      "colecoes": [313086]
-    },
-    {
-      "slug": "annabelle", "nome": "Annabelle", "nomeOriginal": "Annabelle",
-      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "TERROR",
-      "estudio": "New Line Cinema", "generos": ["Terror", "Sobrenatural"],
-      "descricao": "A boneca amaldiçoada apresentada em Invocação do Mal, em filmes próprios.",
-      "colecoes": [402074],
-      "relacoes": [{ "tipo": "DERIVADA_DE", "alvo": "invocacao-do-mal" }]
+      "descricao": "Os casos dos investigadores paranormais Ed e Lorraine Warren, iniciados por James Wan em 2013, e Annabelle, a boneca amaldiçoada, em filmes próprios.",
+      "apelidos": ["Annabelle"],
+      "colecoes": [313086],
+      "partes": [{ "slug": "annabelle", "nome": "Annabelle", "colecoes": [402074] }]
     },
     {
       "slug": "a-morte-do-demonio", "nome": "A Morte do Demônio", "nomeOriginal": "Evil Dead",

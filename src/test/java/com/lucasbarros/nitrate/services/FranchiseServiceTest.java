@@ -96,12 +96,17 @@ class FranchiseServiceTest {
         // a coleção "Superman (DCU)" é o DCU; a do Homem de Aço, a franquia Superman
         assertEquals(9_000_000_002L, FranchiseService.colecaoPrincipal(1540907L));
         assertEquals(9_000_000_006L, FranchiseService.colecaoPrincipal(209131L));
+        // Homem de Ferro e Vingadores são o MCU
+        assertEquals(9_000_000_001L, FranchiseService.colecaoPrincipal(131292L));
+        assertEquals(9_000_000_001L, FranchiseService.colecaoPrincipal(86311L));
     }
 
     @Test
     void filmeVaiParaAFranquiaMaisEspecifica() {
-        // Homem de Ferro (a coleção dele), e não o MCU, que o lista como avulso
-        assertEquals(131292L, FranchiseService.franquiaNoCatalogo(131292L, 1726L));
+        // Homem-Aranha: De Volta ao Lar, da saga do Homem-Aranha no MCU, e não do MCU, que o lista como avulso
+        assertEquals(531241L, FranchiseService.franquiaNoCatalogo(531241L, 315635L));
+        // Homem de Ferro: a coleção dele foi juntada ao MCU
+        assertEquals(9_000_000_001L, FranchiseService.franquiaNoCatalogo(131292L, 1726L));
         // Doutor Estranho: a coleção dele não é do catálogo, o MCU o lista
         assertEquals(9_000_000_001L, FranchiseService.franquiaNoCatalogo(1_000_000_000L, 284052L));
         // Godzilla vs. Kong: da coleção de Godzilla, mesmo listado em King Kong

@@ -9,19 +9,25 @@ import java.util.List;
  * quando ele muda (007); vazio nas outras franquias. `chronology`: os filmes e séries na ordem da
  * história, quando ela é outra (Alien, Star Wars); vazia nas outras, e quem não está nela fica fora
  * da linha do tempo (antologias, Legends). `catalog` e `relations` só nas franquias do catálogo
- * (ver CatalogoDeFranquias): nulo e vazia nas outras.
+ * (ver CatalogoDeFranquias): nulo e vazia nas outras. `parts`: as séries juntadas a esta, cada uma
+ * com a relíquia própria (Homem de Ferro no MCU, Animais Fantásticos em Harry Potter); vazia nas outras.
  */
 public record FranchiseDTO(String slug, String name, Long tmdbCollectionId, String overview, String posterPath,
                            String backdropPath, List<Film> films, List<Show> series, List<Era> eras,
-                           List<Chronology> chronology, Catalog catalog, List<Relation> relations) {
+                           List<Chronology> chronology, Catalog catalog, List<Relation> relations, List<Part> parts) {
 
     /**
      * `id` e `slug` só existem se o filme já está no banco; `nitrateRating` é a média de 0,5 a 5.
      * `unofficial`: está na coleção, mas fora da série oficial (não conta no progresso nem nas conquistas).
+     * `partOnly`: só de uma das partes, e não conta no progresso da franquia (Animais Fantásticos em
+     * Harry Potter); conta no da parte.
      */
     public record Film(Long id, String slug, Long tmdbId, String title, Integer releaseYear, String releaseDate,
                        String posterPath, Double tmdbRating, Double nitrateRating, long nitrateRatings,
-                       boolean unofficial) {}
+                       boolean unofficial, boolean partOnly) {}
+
+    /** uma parte da franquia: o endereço da franquia que ela era, o nome e os filmes (tmdbIds, em ordem de lançamento) */
+    public record Part(String slug, String name, List<Long> films) {}
 
     /** uma série da franquia; `id` e `slug` só existem se ela já está no banco */
     public record Show(Long id, String slug, Long tmdbId, String name, Integer firstAirYear, String posterPath,

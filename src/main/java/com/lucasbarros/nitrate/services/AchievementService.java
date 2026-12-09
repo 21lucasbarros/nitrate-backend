@@ -137,10 +137,30 @@ public class AchievementService {
         List<AchievementDTO> eras = reliquiasDeEra(user, saga, assistidos).stream()
                 .map(c -> new AchievementDTO(c, franquia.getSlug()))
                 .toList();
+        List<FranchiseProgressDTO.Part> partes = new ArrayList<>();
+        for (FranchiseService.ParteDaSaga parte : saga.partes()) partes.add(progressoNaParte(user, parte, assistidos));
         return new FranchiseProgressDTO(vistos, lancados.size(),
                 conquista.map(c -> new AchievementDTO(c, franquia.getSlug())).orElse(null),
                 secreta.map(c -> new AchievementDTO(c, franquia.getSlug())).orElse(null),
-                eras, assistidos, seriesAssistidas(user, franquia));
+                eras, assistidos, seriesAssistidas(user, franquia), partes);
+    }
+
+    /**
+     * Uma parte da franquia (Homem de Ferro no MCU, Creed em Rocky) vale a relíquia própria com os
+     * filmes dela, sem precisar completar a franquia toda. A chave é a coleção dela, a mesma de
+     * quando era franquia à parte: quem já tinha a relíquia continua com ela.
+     */
+    private FranchiseProgressDTO.Part progressoNaParte(User user, FranchiseService.ParteDaSaga parte, Set<Long> assistidos) {
+        Set<Long> lancados = parte.lancados();
+        int vistos = (int) lancados.stream().filter(assistidos::contains).count();
+        Optional<UserAchievement> conquista = achievementRepository
+                .findByUserAndTypeAndPersonTmdbId(user, UserAchievement.FRANQUIA_COMPLETA, parte.chave());
+        if (conquista.isEmpty() && lancados.size() >= MINIMO_FILMES_FRANQUIA && vistos == lancados.size()) {
+            conquista = Optional.of(concederReliquia(user, UserAchievement.FRANQUIA_COMPLETA, parte.chave(),
+                    parte.nome(), parte.posterPath(), lancados.size()));
+        }
+        return new FranchiseProgressDTO.Part(parte.slug(), vistos, lancados.size(),
+                conquista.map(c -> new AchievementDTO(c, parte.slug())).orElse(null));
     }
 
     /**
@@ -201,10 +221,13 @@ public class AchievementService {
     }
 
     private UserAchievement concederReliquia(User user, String tipo, FranchiseService.Saga saga, int filmes) {
-        Long colecao = saga.colecao().getId();
+        return concederReliquia(user, tipo, saga.colecao().getId(), saga.nome(), saga.colecao().getPosterPath(), filmes);
+    }
+
+    private UserAchievement concederReliquia(User user, String tipo, Long colecao, String nome, String posterPath, int filmes) {
         try {
             return avisar(achievementRepository.save(new UserAchievement(user, tipo, colecao,
-                    saga.nome(), saga.colecao().getPosterPath(), filmes)));
+                    nome, posterPath, filmes)));
         } catch (DataIntegrityViolationException e) {
             // a conferência em segundo plano e a página chegaram juntas: fica a que entrou primeiro
             return achievementRepository.findByUserAndTypeAndPersonTmdbId(user, tipo, colecao).orElseThrow(() -> e);
