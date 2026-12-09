@@ -28,13 +28,27 @@ public interface MovieRepository extends JpaRepository<Movie, Long> {
     List<Movie> findByTmdbIdIn(Collection<Long> tmdbIds);
 
     // busca global (V7): os filmes do catálogo cujo título contém o termo ou se parece com ele, sem
-    // acento nem caixa. Completa a busca do TMDB (e a substitui se ele estiver fora)
+    // acento nem caixa, pelo título traduzido ou por qualquer outro (original, outras línguas: V11).
+    // Completa a busca do TMDB (e a substitui se ele estiver fora). Cada lado do union usa o próprio
+    // índice de trigramas; o filme fica com a semelhança do título que mais bateu
     @Query(value = """
+            with candidatos as (
+                select m.id, word_similarity(busca_normalizar(:termo), busca_normalizar(m.title)) as semelhanca
+                from tb_movie m
+                where m.tmdb_id is not null
+                  and (busca_normalizar(m.title) like '%' || busca_normalizar(:termo) || '%'
+                       or busca_normalizar(:termo) <% busca_normalizar(m.title))
+                union all
+                select m.id, word_similarity(busca_normalizar(:termo), busca_normalizar(t.titulo))
+                from tb_titulo_alternativo t
+                join tb_movie m on m.tmdb_id = t.tmdb_id
+                where t.tipo = 'FILME'
+                  and (busca_normalizar(t.titulo) like '%' || busca_normalizar(:termo) || '%'
+                       or busca_normalizar(:termo) <% busca_normalizar(t.titulo))
+            )
             select m.* from tb_movie m
-            where m.tmdb_id is not null
-              and (busca_normalizar(m.title) like '%' || busca_normalizar(:termo) || '%'
-                   or busca_normalizar(:termo) <% busca_normalizar(m.title))
-            order by word_similarity(busca_normalizar(:termo), busca_normalizar(m.title)) desc, length(m.title), m.id
+            join (select id, max(semelhanca) as semelhanca from candidatos group by id) c on c.id = m.id
+            order by c.semelhanca desc, length(m.title), m.id
             limit :limite""", nativeQuery = true)
     List<Movie> buscarPorTitulo(@Param("termo") String termo, @Param("limite") int limite);
 

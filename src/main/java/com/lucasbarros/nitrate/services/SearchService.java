@@ -51,8 +51,9 @@ import java.util.function.Function;
  * <ol>
  *   <li>Candidatos: filmes, séries e pessoas do TMDB (o catálogo inteiro, com a BuscaTolerante) em
  *   paralelo; franquias, gêneros e os títulos já no Nitrate no banco, sem acento e por trigramas (V7).</li>
- *   <li>Nota de cada um pelo nome (Relevancia): título traduzido e original, nome da pessoa, da
- *   franquia, do gênero. Popularidade não entra; no empate fica a ordem de quem devolveu.</li>
+ *   <li>Nota de cada um pelo nome (Relevancia): título traduzido, original e em outras línguas
+ *   (TitulosAlternativos), nome da pessoa, da franquia, do gênero. Popularidade não entra; no empate
+ *   fica a ordem de quem devolveu.</li>
  *   <li>Relações do catálogo: a pessoa ou a franquia que está entre os principais resultados traz os
  *   filmes dela (e as séries, na franquia); um filme que bateu bem traz a franquia dele. O que vem
  *   por relação vale uma fração da nota de quem trouxe, então nunca passa à frente dele.</li>
@@ -75,7 +76,7 @@ public class SearchService {
     // candidatos de cada tabela do banco
     private static final int CANDIDATOS_LOCAIS = 10;
 
-    // o TMDB achou o título por um nome que não vemos (alternativo, em outra língua): vale o mínimo
+    // o TMDB achou o título por um nome que não conhecemos (só pedimos os outros nomes dos primeiros): vale o mínimo
     static final double PISO_TMDB = Relevancia.MINIMA;
     // o que vem por relação vale esta fração da nota de quem o trouxe
     static final double RELACIONADO = 0.7;
@@ -104,6 +105,7 @@ public class SearchService {
     @Autowired private MovieRepository movieRepository;
     @Autowired private SeriesRepository seriesRepository;
     @Autowired private GenreRepository genreRepository;
+    @Autowired private TitulosAlternativos titulosAlternativos;
 
     /** um filme ou uma série antes de saber se já está no banco */
     record Titulo(Long tmdbId, String nome, Integer ano, String posterPath, String overview, Double nota) {}
@@ -171,6 +173,9 @@ public class SearchService {
         Achados achados = new Achados();
         Map<Long, Movie> filmesNoBanco = new HashMap<>();
         Map<Long, Series> seriesNoBanco = new HashMap<>();
+        // todos os nomes conhecidos de cada título, para dizer por qual deles a busca o achou
+        Map<Long, List<String>> nomesDosFilmes = new HashMap<>();
+        Map<Long, List<String>> nomesDasSeries = new HashMap<>();
 
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<List<TmdbMovieSummaryDTO>> filmesTmdb = executor.submit(() -> movieService.pesquisarNoTmdb(busca));
@@ -195,27 +200,36 @@ public class SearchService {
 
             for (TmdbMovieSummaryDTO filme : esperar(falhas, "filmes", filmesTmdb)) {
                 if (filme.getId() == null) continue;
-                double nota = Math.max(PISO_TMDB, Relevancia.pontuar(busca, filme.getTitle(), filme.getOriginalTitle()));
+                nomes(nomesDosFilmes, filme.getId(), filme.titulos());
+                double nota = Math.max(PISO_TMDB, Relevancia.pontuar(busca, filme.titulos()));
                 achados.adicionar(Type.MOVIE, filme.getId(), new Titulo(filme.getId(), filme.getTitle(),
                         MovieSearchResultDTO.ano(filme.getReleaseDate()), filme.getPosterPath(), filme.getOverview(),
                         filme.getVoteAverage()), nota, null);
             }
+            // os do catálogo podem ter batido por um nome em outra língua (a consulta procura neles também)
+            Map<Long, List<String>> outrosDosFilmes = titulosAlternativos.conhecidos(TitulosAlternativos.Tipo.FILME,
+                    filmesLocais.stream().map(Movie::getTmdbId).toList());
             for (Movie filme : filmesLocais) {
                 filmesNoBanco.put(filme.getTmdbId(), filme);
-                achados.adicionar(Type.MOVIE, filme.getTmdbId(), titulo(filme), Relevancia.pontuar(busca, filme.getTitle()), null);
+                List<String> nomes = nomes(nomesDosFilmes, filme.getTmdbId(), comOutros(filme.getTitle(), outrosDosFilmes.get(filme.getTmdbId())));
+                achados.adicionar(Type.MOVIE, filme.getTmdbId(), titulo(filme), Relevancia.pontuar(busca, nomes), null);
             }
 
             for (TmdbTvSummaryDTO serie : esperar(falhas, "séries", seriesTmdb)) {
                 if (serie.getId() == null) continue;
-                double nota = Math.max(PISO_TMDB, Relevancia.pontuar(busca, serie.getName(), serie.getOriginalName()));
+                nomes(nomesDasSeries, serie.getId(), serie.titulos());
+                double nota = Math.max(PISO_TMDB, Relevancia.pontuar(busca, serie.titulos()));
                 String sinopse = serie.getOverview() == null || serie.getOverview().isBlank() ? null : serie.getOverview();
                 achados.adicionar(Type.SERIES, serie.getId(), new Titulo(serie.getId(), serie.getName(),
                         SeriesSearchResultDTO.ano(serie.getFirstAirDate()), serie.getPosterPath(), sinopse,
                         serie.getVoteAverage()), nota, null);
             }
+            Map<Long, List<String>> outrosDasSeries = titulosAlternativos.conhecidos(TitulosAlternativos.Tipo.SERIE,
+                    seriesLocais.stream().map(Series::getTmdbId).toList());
             for (Series serie : seriesLocais) {
                 seriesNoBanco.put(serie.getTmdbId(), serie);
-                achados.adicionar(Type.SERIES, serie.getTmdbId(), titulo(serie), Relevancia.pontuar(busca, serie.getName()), null);
+                List<String> nomes = nomes(nomesDasSeries, serie.getTmdbId(), comOutros(serie.getName(), outrosDasSeries.get(serie.getTmdbId())));
+                achados.adicionar(Type.SERIES, serie.getTmdbId(), titulo(serie), Relevancia.pontuar(busca, nomes), null);
             }
 
             // pessoas não têm título original: sem piso, quem só lembra o nome de longe fica de fora
@@ -238,8 +252,10 @@ public class SearchService {
 
         List<Group> grupos = new ArrayList<>();
         adicionarGrupo(grupos, Type.FRANCHISE, franquias, a -> resumos.get(((Franchise) a.fonte()).getId()));
-        adicionarGrupo(grupos, Type.MOVIE, filmes, a -> filme((Titulo) a.fonte(), filmesNoBanco.get((Long) a.chave())));
-        adicionarGrupo(grupos, Type.SERIES, series, a -> serie((Titulo) a.fonte(), seriesNoBanco.get((Long) a.chave())));
+        adicionarGrupo(grupos, Type.MOVIE, filmes, a -> filme((Titulo) a.fonte(), filmesNoBanco.get((Long) a.chave()),
+                outroNome(busca, a, nomesDosFilmes)));
+        adicionarGrupo(grupos, Type.SERIES, series, a -> serie((Titulo) a.fonte(), seriesNoBanco.get((Long) a.chave()),
+                outroNome(busca, a, nomesDasSeries)));
         adicionarGrupo(grupos, Type.PERSON, limitar(achados.doTipo(Type.PERSON), porGrupo), Achado::fonte);
         adicionarGrupo(grupos, Type.GENRE, limitar(achados.doTipo(Type.GENRE), Math.min(porGrupo, GENEROS_MAX)), Achado::fonte);
         grupos.sort(Comparator.comparingLong((Group g) -> -Math.round(g.relevance() * 1000))
@@ -386,14 +402,37 @@ public class SearchService {
         if (!resultados.isEmpty()) grupos.add(new Group(tipo, resultados.getFirst().relevance(), resultados));
     }
 
-    private static MovieSearchResultDTO filme(Titulo titulo, Movie local) {
+    private static MovieSearchResultDTO filme(Titulo titulo, Movie local, String outroNome) {
         return new MovieSearchResultDTO(titulo.tmdbId(), titulo.nome(), titulo.ano(), titulo.posterPath(),
-                titulo.overview(), titulo.nota(), local);
+                titulo.overview(), titulo.nota(), local, outroNome);
     }
 
-    private static SeriesSearchResultDTO serie(Titulo titulo, Series local) {
+    private static SeriesSearchResultDTO serie(Titulo titulo, Series local, String outroNome) {
         return new SeriesSearchResultDTO(local == null ? null : local.getId(), local == null ? null : local.getSlug(),
-                titulo.tmdbId(), titulo.nome(), titulo.ano(), titulo.posterPath(), titulo.overview(), titulo.nota());
+                titulo.tmdbId(), titulo.nome(), titulo.ano(), titulo.posterPath(), titulo.overview(), titulo.nota(),
+                outroNome);
+    }
+
+    /** o nome pelo qual o título foi achado, se não é o que mostramos; quem veio por relação não diz */
+    private static String outroNome(String busca, Achado achado, Map<Long, List<String>> nomes) {
+        if (achado.via() != null) return null;
+        return Relevancia.outroNome(busca, ((Titulo) achado.fonte()).nome(), nomes.get((Long) achado.chave()));
+    }
+
+    /** junta os nomes de um título vindos de cada fonte (TMDB e banco), sem repetir; devolve todos */
+    private static List<String> nomes(Map<Long, List<String>> nomes, Long tmdbId, List<String> novos) {
+        LinkedHashSet<String> todos = new LinkedHashSet<>(nomes.getOrDefault(tmdbId, List.of()));
+        for (String nome : novos) if (nome != null) todos.add(nome);
+        List<String> lista = List.copyOf(todos);
+        nomes.put(tmdbId, lista);
+        return lista;
+    }
+
+    private static List<String> comOutros(String nome, List<String> outros) {
+        List<String> todos = new ArrayList<>();
+        todos.add(nome);
+        if (outros != null) todos.addAll(outros);
+        return todos;
     }
 
     private static Titulo titulo(Movie filme) {

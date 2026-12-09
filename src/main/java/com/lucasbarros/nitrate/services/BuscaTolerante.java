@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -21,6 +22,8 @@ import java.util.function.Function;
  * meu garoto" não acha "Este é o Meu Garoto", e um erro de digitação zera a busca. Quando nada do
  * que veio se parece com o termo, tentamos variações (sem pontuação, trocando esse/este, sem uma
  * das palavras) em paralelo e ordenamos tudo pela semelhança do título com o que foi digitado.
+ * Antes disso, quem pede busca os nomes em outras línguas dos resultados que não se parecem com o
+ * termo (o TMDB não os devolve na busca).
  */
 final class BuscaTolerante {
 
@@ -30,6 +33,8 @@ final class BuscaTolerante {
     private static final double SEMELHANCA_MINIMA = 0.55;
     private static final int VARIACOES_MAX = 6;
     private static final int RESULTADOS_MAX = 20;
+    // de quantos resultados diretos (os primeiros do TMDB) pedimos os nomes em outras línguas
+    static final int OUTRAS_LINGUAS_MAX = 5;
 
     // demonstrativos que as pessoas trocam entre si sem perceber
     private static final Map<String, String> TROCAS = Map.ofEntries(
@@ -48,16 +53,37 @@ final class BuscaTolerante {
     private BuscaTolerante() {
     }
 
-    /**
-     * @param buscar  a busca no TMDB para um termo
-     * @param id      o id do TMDB, para não repetir o que veio em mais de uma variação
-     * @param titulos os títulos de um resultado (traduzido e original) para comparar com o termo
-     */
     static <T> List<T> pesquisar(String termo, Function<String, List<T>> buscar,
                                  Function<T, Long> id, Function<T, List<String>> titulos) {
+        return pesquisar(termo, buscar, id, titulos, null);
+    }
+
+    /**
+     * @param buscar           a busca no TMDB para um termo
+     * @param id               o id do TMDB, para não repetir o que veio em mais de uma variação
+     * @param titulos          os títulos de um resultado (traduzido e original) para comparar com o termo
+     * @param completarTitulos acrescenta aos `titulos` de alguns resultados os nomes deles em outras
+     *                         línguas (TitulosAlternativos); null para não acrescentar
+     */
+    static <T> List<T> pesquisar(String termo, Function<String, List<T>> buscar,
+                                 Function<T, Long> id, Function<T, List<String>> titulos,
+                                 Consumer<List<T>> completarTitulos) {
         List<T> diretos = buscar.apply(termo);
         String alvo = normalizar(termo);
-        if (alvo.isEmpty() || melhor(diretos, alvo, titulos) >= SEMELHANCA_BOA) {
+        if (alvo.isEmpty()) return diretos;
+
+        // o TMDB acha o título por qualquer nome dele, mas só devolve o traduzido e o original: um
+        // resultado direto que não se parece com o termo provavelmente bateu por um nome em outra
+        // língua ("Cadena perpetua"). Com os outros nomes dele, ele vale pelo que bateu de verdade, e
+        // não precisamos das variações (que o mandariam para o fim da lista)
+        if (completarTitulos != null) {
+            List<T> estranhos = diretos.stream()
+                    .filter(resultado -> semelhanca(alvo, titulos.apply(resultado)) < SEMELHANCA_BOA)
+                    .limit(OUTRAS_LINGUAS_MAX)
+                    .toList();
+            if (!estranhos.isEmpty()) completarTitulos.accept(estranhos);
+        }
+        if (melhor(diretos, alvo, titulos) >= SEMELHANCA_BOA) {
             return diretos;
         }
 

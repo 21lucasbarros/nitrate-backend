@@ -30,7 +30,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -66,6 +65,9 @@ public class MovieService {
 
     @Autowired
     private PersonSlugService personSlugService;
+
+    @Autowired
+    private TitulosAlternativos titulosAlternativos;
 
     @Autowired
     private EntityManager entityManager;
@@ -149,12 +151,17 @@ public class MovieService {
         }
 
         for (TmdbMovieSummaryDTO resumo : encontrados) {
-            resultados.add(new MovieSearchResultDTO(resumo, localPorTmdbId.get(resumo.getId())));
+            resultados.add(new MovieSearchResultDTO(resumo, localPorTmdbId.get(resumo.getId()),
+                    Relevancia.outroNome(termo, resumo.getTitle(), resumo.titulos())));
         }
         return resultados;
     }
 
-    /** os filmes que o TMDB acha para o termo, sem os ids locais (a busca global junta tudo numa consulta só) */
+    /**
+     * os filmes que o TMDB acha para o termo, sem os ids locais (a busca global junta tudo numa consulta
+     * só). O termo pode estar em qualquer língua: quem bateu por um título que não vemos vem com os
+     * títulos em outras línguas (getOutrosTitulos)
+     */
     public List<TmdbMovieSummaryDTO> pesquisarNoTmdb(String termo) {
         if (termo == null || termo.trim().length() < TERMO_MIN) {
             return List.of();
@@ -162,7 +169,9 @@ public class MovieService {
         return BuscaTolerante.pesquisar(termo.trim(),
                 t -> tmdbClient.pesquisarFilmes(t).getResults(),
                 TmdbMovieSummaryDTO::getId,
-                resumo -> Arrays.asList(resumo.getTitle(), resumo.getOriginalTitle()));
+                TmdbMovieSummaryDTO::titulos,
+                estranhos -> titulosAlternativos.completar(TitulosAlternativos.Tipo.FILME, estranhos,
+                        TmdbMovieSummaryDTO::getId, TmdbMovieSummaryDTO::setOutrosTitulos));
     }
 
     // trava por filme: duas requisições simultâneas para o mesmo filme não podem importar em dobro

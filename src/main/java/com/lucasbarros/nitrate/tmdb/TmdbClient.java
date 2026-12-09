@@ -7,6 +7,7 @@ import com.lucasbarros.nitrate.tmdb.dto.TmdbPersonDetailDTO;
 import com.lucasbarros.nitrate.tmdb.dto.TmdbPersonSearchResponseDTO;
 import com.lucasbarros.nitrate.tmdb.dto.TmdbPopularResponseDTO;
 import com.lucasbarros.nitrate.tmdb.dto.TmdbReleaseDatesDTO;
+import com.lucasbarros.nitrate.tmdb.dto.TmdbTitulosDTO;
 import com.lucasbarros.nitrate.tmdb.dto.TmdbTvDetailDTO;
 import com.lucasbarros.nitrate.tmdb.dto.TmdbTvListResponseDTO;
 import com.lucasbarros.nitrate.tmdb.dto.TmdbTvSeasonDTO;
@@ -189,6 +190,21 @@ public class TmdbClient {
                 .body(TmdbCollectionDetailDTO.class);
     }
 
+    /**
+     * os títulos do filme em todas as línguas (original, traduções e alternativos), numa chamada só,
+     * para a busca achar o filme pelo nome em qualquer idioma (TitulosAlternativos)
+     */
+    public TmdbTitulosDTO buscarTitulosDoFilme(Long tmdbId) {
+        return restClient().get()
+                .uri(uriBuilder -> uriBuilder
+                        .path("/movie/{id}")
+                        .queryParam("api_key", properties.getApiKey())
+                        .queryParam("append_to_response", "alternative_titles,translations")
+                        .build(tmdbId))
+                .retrieve()
+                .body(TmdbTitulosDTO.class);
+    }
+
     public TmdbReleaseDatesDTO buscarDatasDeLancamento(Long tmdbId) {
         return restClient().get()
                 .uri(uriBuilder -> uriBuilder
@@ -222,6 +238,18 @@ public class TmdbClient {
                         .build())
                 .retrieve()
                 .body(TmdbTvListResponseDTO.class);
+    }
+
+    /** os títulos da série em todas as línguas, como buscarTitulosDoFilme */
+    public TmdbTitulosDTO buscarTitulosDaSerie(Long tmdbId) {
+        return restClient().get()
+                .uri(uriBuilder -> uriBuilder
+                        .path("/tv/{id}")
+                        .queryParam("api_key", properties.getApiKey())
+                        .queryParam("append_to_response", "alternative_titles,translations")
+                        .build(tmdbId))
+                .retrieve()
+                .body(TmdbTitulosDTO.class);
     }
 
     /** as séries mais vistas da semana no TMDB */

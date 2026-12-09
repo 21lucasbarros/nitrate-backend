@@ -32,7 +32,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -69,6 +68,7 @@ public class SeriesService {
     @Autowired private SeriesReviewRepository seriesReviewRepository;
     @Autowired private TmdbClient tmdbClient;
     @Autowired private PersonSlugService personSlugService;
+    @Autowired private TitulosAlternativos titulosAlternativos;
     @Autowired private EntityManager entityManager;
 
     // mesma ideia dos filmes: duas aberturas simultâneas da mesma série não importam em dobro
@@ -89,16 +89,21 @@ public class SeriesService {
     // sem @Transactional para não segurar uma conexão do banco enquanto espera o TMDB
     public List<SeriesSearchResultDTO> pesquisar(String termo) {
         List<TmdbTvSummaryDTO> encontradas = pesquisarNoTmdb(termo);
-        return encontradas.isEmpty() ? List.of() : comIdsLocais(encontradas);
+        return encontradas.isEmpty() ? List.of() : comIdsLocais(encontradas, termo);
     }
 
-    /** as séries que o TMDB acha para o termo, sem os ids locais (a busca global junta tudo numa consulta só) */
+    /**
+     * as séries que o TMDB acha para o termo, sem os ids locais (a busca global junta tudo numa consulta
+     * só). Como nos filmes, o termo pode estar em qualquer língua (getOutrosTitulos)
+     */
     public List<TmdbTvSummaryDTO> pesquisarNoTmdb(String termo) {
         if (termo == null || termo.trim().length() < TERMO_MIN) return List.of();
         return BuscaTolerante.pesquisar(termo.trim(),
                 t -> tmdbClient.pesquisarSeries(t).getResults(),
                 TmdbTvSummaryDTO::getId,
-                resumo -> Arrays.asList(resumo.getName(), resumo.getOriginalName()));
+                TmdbTvSummaryDTO::titulos,
+                estranhas -> titulosAlternativos.completar(TitulosAlternativos.Tipo.SERIE, estranhas,
+                        TmdbTvSummaryDTO::getId, TmdbTvSummaryDTO::setOutrosTitulos));
     }
 
     public List<SeriesSearchResultDTO> emAlta() {
@@ -150,13 +155,14 @@ public class SeriesService {
         EmCache<List<SeriesSearchResultDTO>> emCache = cacheListas.get(chave);
         if (emCache != null && emCache.valido(VALIDADE_LISTAS)) return emCache.valor();
         List<TmdbTvSummaryDTO> resultados = buscar.get();
-        List<SeriesSearchResultDTO> dtos = comIdsLocais(resultados.subList(0, Math.min(LISTA_MAX, resultados.size())));
+        List<SeriesSearchResultDTO> dtos = comIdsLocais(resultados.subList(0, Math.min(LISTA_MAX, resultados.size())), null);
         CacheLimitado.guardar(cacheListas, chave, new EmCache<>(dtos, Instant.now()));
         return dtos;
     }
 
-    // as séries que já estão no banco vêm com o id e o slug locais
-    private List<SeriesSearchResultDTO> comIdsLocais(List<TmdbTvSummaryDTO> encontradas) {
+    // as séries que já estão no banco vêm com o id e o slug locais; com o termo de uma busca, cada uma
+    // diz por qual nome foi achada quando não é o que mostramos
+    private List<SeriesSearchResultDTO> comIdsLocais(List<TmdbTvSummaryDTO> encontradas, String termo) {
         List<Long> tmdbIds = encontradas.stream().map(TmdbTvSummaryDTO::getId).toList();
         Map<Long, Series> localPorTmdbId = new HashMap<>();
         for (Series serie : seriesRepository.findByTmdbIdIn(tmdbIds)) {
@@ -164,7 +170,8 @@ public class SeriesService {
         }
         List<SeriesSearchResultDTO> resultados = new ArrayList<>();
         for (TmdbTvSummaryDTO resumo : encontradas) {
-            resultados.add(new SeriesSearchResultDTO(resumo, localPorTmdbId.get(resumo.getId())));
+            String outroNome = termo == null ? null : Relevancia.outroNome(termo, resumo.getName(), resumo.titulos());
+            resultados.add(new SeriesSearchResultDTO(resumo, localPorTmdbId.get(resumo.getId()), outroNome));
         }
         return resultados;
     }

@@ -56,6 +56,31 @@ final class Relevancia {
         return pontuar(termo, Arrays.asList(nomes));
     }
 
+    /**
+     * O nome pelo qual o resultado foi achado quando não é o que mostramos ("Cadena perpetua" ou "The
+     * Shawshank Redemption" para Um Sonho de Liberdade): dos `outros`, o que mais corresponde ao
+     * termo, se corresponde mais que o `exibido`. Nulo se o exibido já explica o resultado.
+     */
+    static String outroNome(String termo, String exibido, Collection<String> outros) {
+        String alvo = BuscaTolerante.normalizar(termo == null ? "" : termo);
+        if (alvo.isEmpty() || outros == null) return null;
+        String doExibido = exibido == null ? "" : BuscaTolerante.normalizar(exibido);
+        double aSuperar = pontuarNormalizado(alvo, doExibido);
+        String melhor = null;
+        double melhorNota = 0;
+        for (String nome : outros) {
+            if (nome == null) continue;
+            String normalizado = BuscaTolerante.normalizar(nome);
+            if (normalizado.equals(doExibido)) continue;
+            double nota = pontuarNormalizado(alvo, normalizado);
+            if (nota > melhorNota) {
+                melhor = nome.trim();
+                melhorNota = nota;
+            }
+        }
+        return melhorNota >= MINIMA && melhorNota > aSuperar ? melhor : null;
+    }
+
     private static double pontuarNormalizado(String alvo, String nome) {
         if (nome.isEmpty()) return 0;
         if (nome.equals(alvo)) return EXATO;

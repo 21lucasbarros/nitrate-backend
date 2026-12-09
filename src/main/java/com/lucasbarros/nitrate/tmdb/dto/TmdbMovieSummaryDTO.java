@@ -1,7 +1,12 @@
 package com.lucasbarros.nitrate.tmdb.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class TmdbMovieSummaryDTO {
@@ -25,8 +30,22 @@ public class TmdbMovieSummaryDTO {
     @JsonProperty("vote_count")
     private int voteCount;
 
+    // os títulos em outras línguas (TitulosAlternativos), quando a busca precisou deles; não vêm do TMDB
+    @JsonIgnore
+    private List<String> outrosTitulos = List.of();
+
     public String getOriginalTitle() { return originalTitle; }
     public void setOriginalTitle(String originalTitle) { this.originalTitle = originalTitle; }
+    @JsonIgnore
+    public List<String> getOutrosTitulos() { return outrosTitulos; }
+    public void setOutrosTitulos(List<String> outrosTitulos) { this.outrosTitulos = outrosTitulos == null ? List.of() : outrosTitulos; }
+
+    /** todos os títulos conhecidos: o traduzido, o original e os de outras línguas */
+    public List<String> titulos() {
+        List<String> titulos = new ArrayList<>(Arrays.asList(title, originalTitle));
+        titulos.addAll(outrosTitulos);
+        return titulos;
+    }
     public int getVoteCount() { return voteCount; }
     public void setVoteCount(int voteCount) { this.voteCount = voteCount; }
 

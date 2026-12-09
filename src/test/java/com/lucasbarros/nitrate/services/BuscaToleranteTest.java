@@ -4,7 +4,9 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
@@ -78,6 +80,52 @@ class BuscaToleranteTest {
         List<Long> ids = buscar("esse é o meu garoto");
         assertFalse(ids.contains(5L), "\"É o Fim\" não lembra o termo");
         assertFalse(ids.contains(4L));
+    }
+
+    // ---------- em outras línguas ----------
+
+    // um filme que o TMDB acha pelo título em espanhol, mas devolve com o traduzido e o original
+    private static final Filme SONHO = new Filme(6L, "Um Sonho de Liberdade", "The Shawshank Redemption");
+    private static final List<String> SONHO_EM_OUTRAS_LINGUAS = List.of("Cadena perpetua", "Les Évadés", "Die Verurteilten");
+
+    private final Function<String, List<Filme>> tmdbEmOutrasLinguas = termo -> {
+        chamadas.incrementAndGet();
+        String alvo = BuscaTolerante.normalizar(termo);
+        boolean bate = SONHO_EM_OUTRAS_LINGUAS.stream().anyMatch(t -> BuscaTolerante.normalizar(t).startsWith(alvo));
+        return bate ? List.of(new Filme(3L, "O Garoto", "The Kid"), SONHO) : List.of();
+    };
+
+    private List<Long> buscarEmOutrasLinguas(String termo, List<Long> pedidos) {
+        Map<Long, List<String>> outros = new HashMap<>();
+        return BuscaTolerante.pesquisar(termo, tmdbEmOutrasLinguas, Filme::id,
+                        f -> {
+                            List<String> titulos = new ArrayList<>(List.of(f.titulo(), f.original()));
+                            titulos.addAll(outros.getOrDefault(f.id(), List.of()));
+                            return titulos;
+                        },
+                        estranhos -> estranhos.forEach(f -> {
+                            pedidos.add(f.id());
+                            if (f.id().equals(SONHO.id())) outros.put(f.id(), SONHO_EM_OUTRAS_LINGUAS);
+                        }))
+                .stream().map(Filme::id).toList();
+    }
+
+    @Test
+    void tituloEmOutraLinguaNaoPrecisaDasVariacoes() {
+        List<Long> pedidos = new ArrayList<>();
+        List<Long> ids = buscarEmOutrasLinguas("cadena perpetua", pedidos);
+
+        assertTrue(ids.contains(SONHO.id()));
+        assertEquals(1, chamadas.get(), "com o título em espanhol, a busca direta já basta");
+        assertEquals(List.of(3L, 6L), pedidos, "pede os outros títulos de quem não se parece com o termo");
+    }
+
+    @Test
+    void quemJaSeParecePeloTituloNaoPedeOsOutros() {
+        List<Long> pedidos = new ArrayList<>();
+        BuscaTolerante.pesquisar("o poderoso chefao", tmdb, Filme::id, f -> List.of(f.titulo(), f.original()),
+                estranhos -> estranhos.forEach(f -> pedidos.add(f.id())));
+        assertTrue(pedidos.isEmpty());
     }
 
     @Test

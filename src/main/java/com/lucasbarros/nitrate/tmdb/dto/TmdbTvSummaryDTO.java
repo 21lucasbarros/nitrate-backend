@@ -1,9 +1,11 @@
 package com.lucasbarros.nitrate.tmdb.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /** uma série nos resultados de busca e nas listas do TMDB (/search/tv, /trending/tv...) */
@@ -52,4 +54,19 @@ public class TmdbTvSummaryDTO {
 
     public List<Integer> getGenreIds() { return genreIds; }
     public void setGenreIds(List<Integer> genreIds) { this.genreIds = genreIds == null ? new ArrayList<>() : genreIds; }
+
+    // os nomes em outras línguas (TitulosAlternativos), quando a busca precisou deles; não vêm do TMDB
+    @JsonIgnore
+    private List<String> outrosTitulos = List.of();
+
+    @JsonIgnore
+    public List<String> getOutrosTitulos() { return outrosTitulos; }
+    public void setOutrosTitulos(List<String> outrosTitulos) { this.outrosTitulos = outrosTitulos == null ? List.of() : outrosTitulos; }
+
+    /** todos os nomes conhecidos: o traduzido, o original e os de outras línguas */
+    public List<String> titulos() {
+        List<String> titulos = new ArrayList<>(Arrays.asList(name, originalName));
+        titulos.addAll(outrosTitulos);
+        return titulos;
+    }
 }

@@ -29,6 +29,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -38,6 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -55,6 +57,7 @@ class SearchServiceTest {
     @Mock private MovieRepository movieRepository;
     @Mock private SeriesRepository seriesRepository;
     @Mock private GenreRepository genreRepository;
+    @Mock private TitulosAlternativos titulosAlternativos;
     @InjectMocks private SearchService service;
 
     // ---------- pessoas ----------
@@ -393,6 +396,86 @@ class SearchServiceTest {
         service.pesquisar("interestelar", 6);
 
         verify(movieService, times(2)).pesquisarNoTmdb("interestelar");
+    }
+
+    // ---------- em outras línguas ----------
+
+    @Test
+    void tituloEmOutraLinguaValeComoOExibido() {
+        TmdbMovieSummaryDTO sonho = filmeTmdb(278L, "Um Sonho de Liberdade", "The Shawshank Redemption");
+        sonho.setOutrosTitulos(List.of("Cadena perpetua", "Les Évadés"));
+        when(movieService.pesquisarNoTmdb("Cadena perpetua")).thenReturn(List.of(sonho));
+
+        Hit hit = grupo(service.pesquisar("Cadena perpetua", 6), Type.MOVIE).results().getFirst();
+
+        assertEquals(1.0, hit.relevance());
+        MovieSearchResultDTO filme = (MovieSearchResultDTO) hit.item();
+        assertEquals("Um Sonho de Liberdade", filme.getTitle());
+        assertEquals("Cadena perpetua", filme.getAlsoKnownAs());
+    }
+
+    @Test
+    void peloTituloOriginalDizOOriginal() {
+        when(movieService.pesquisarNoTmdb("The Shawshank Redemption")).thenReturn(List.of(
+                filmeTmdb(278L, "Um Sonho de Liberdade", "The Shawshank Redemption")));
+
+        Hit hit = grupo(service.pesquisar("The Shawshank Redemption", 6), Type.MOVIE).results().getFirst();
+
+        assertEquals(1.0, hit.relevance());
+        assertEquals("The Shawshank Redemption", ((MovieSearchResultDTO) hit.item()).getAlsoKnownAs());
+    }
+
+    @Test
+    void peloTituloTraduzidoNaoRepeteONome() {
+        when(movieService.pesquisarNoTmdb("Um Sonho de Liberdade")).thenReturn(List.of(
+                filmeTmdb(278L, "Um Sonho de Liberdade", "The Shawshank Redemption")));
+
+        Hit hit = grupo(service.pesquisar("Um Sonho de Liberdade", 6), Type.MOVIE).results().getFirst();
+
+        assertNull(((MovieSearchResultDTO) hit.item()).getAlsoKnownAs());
+    }
+
+    @Test
+    void doCatalogoPeloTituloEmOutraLinguaSemOTmdb() {
+        when(movieService.pesquisarNoTmdb("cadena perpetua")).thenThrow(new ServicoIndisponivelException("fora"));
+        when(movieRepository.buscarPorTitulo(anyString(), anyInt())).thenReturn(List.of(
+                filmeLocal(5L, 278L, "Um Sonho de Liberdade", null)));
+        when(titulosAlternativos.conhecidos(eq(TitulosAlternativos.Tipo.FILME), any()))
+                .thenReturn(Map.of(278L, List.of("The Shawshank Redemption", "Cadena perpetua")));
+
+        GlobalSearchDTO busca = service.pesquisar("cadena perpetua", 6);
+
+        List<Hit> filmes = grupo(busca, Type.MOVIE).results();
+        assertEquals(1, filmes.size(), "o mesmo filme não se repete");
+        assertEquals(1.0, filmes.getFirst().relevance());
+        assertEquals(5L, ((MovieSearchResultDTO) filmes.getFirst().item()).getId());
+        assertEquals("Cadena perpetua", ((MovieSearchResultDTO) filmes.getFirst().item()).getAlsoKnownAs());
+    }
+
+    @Test
+    void mesmoFilmeDoTmdbEDoCatalogoApareceUmaVez() {
+        TmdbMovieSummaryDTO sonho = filmeTmdb(278L, "Um Sonho de Liberdade", "The Shawshank Redemption");
+        sonho.setOutrosTitulos(List.of("Cadena perpetua"));
+        when(movieService.pesquisarNoTmdb("cadena perpetua")).thenReturn(List.of(sonho));
+        when(movieRepository.buscarPorTitulo(anyString(), anyInt())).thenReturn(List.of(
+                filmeLocal(5L, 278L, "Um Sonho de Liberdade", null)));
+
+        List<Hit> filmes = grupo(service.pesquisar("cadena perpetua", 6), Type.MOVIE).results();
+
+        assertEquals(1, filmes.size());
+        assertEquals(5L, ((MovieSearchResultDTO) filmes.getFirst().item()).getId());
+    }
+
+    @Test
+    void serieEmOutraLingua() {
+        TmdbTvSummaryDTO casa = serieTmdb(71446L, "La Casa de Papel");
+        casa.setOutrosTitulos(List.of("Money Heist", "Haus des Geldes"));
+        when(seriesService.pesquisarNoTmdb("money heist")).thenReturn(List.of(casa));
+
+        Hit hit = grupo(service.pesquisar("money heist", 6), Type.SERIES).results().getFirst();
+
+        assertEquals(1.0, hit.relevance());
+        assertEquals("Money Heist", ((SeriesSearchResultDTO) hit.item()).alsoKnownAs());
     }
 
     // ---------- montagem ----------

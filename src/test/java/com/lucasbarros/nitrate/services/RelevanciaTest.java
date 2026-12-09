@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // a nota de um nome para o termo: só o texto, em faixas que não se misturam
@@ -30,6 +31,24 @@ class RelevanciaTest {
         // buscou pelo original: o título traduzido não atrapalha
         assertEquals(Relevancia.EXATO, Relevancia.pontuar("interstellar", "Interestelar", "Interstellar"));
         assertEquals(Relevancia.EXATO, Relevancia.pontuar("the godfather", "O Poderoso Chefão", "The Godfather"));
+    }
+
+    @Test
+    void outroNomeDizPorQualTituloAchou() {
+        List<String> nomes = List.of("Um Sonho de Liberdade", "The Shawshank Redemption", "Cadena perpetua", "Les Évadés");
+        assertEquals("Cadena perpetua", Relevancia.outroNome("cadena perpetua", "Um Sonho de Liberdade", nomes));
+        assertEquals("The Shawshank Redemption", Relevancia.outroNome("shawshank", "Um Sonho de Liberdade", nomes));
+        assertEquals("Les Évadés", Relevancia.outroNome("les evades", "Um Sonho de Liberdade", nomes));
+    }
+
+    @Test
+    void semOutroNomeQuandoOExibidoBasta() {
+        List<String> nomes = List.of("Interestelar", "Interstellar");
+        assertNull(Relevancia.outroNome("interestelar", "Interestelar", nomes));
+        // ainda digitando: os dois começam igual, o exibido basta
+        assertNull(Relevancia.outroNome("inter", "Interestelar", nomes));
+        assertNull(Relevancia.outroNome("batman", "Interestelar", nomes), "nenhum nome bate");
+        assertEquals("Interstellar", Relevancia.outroNome("interstellar", "Interestelar", nomes));
     }
 
     @Test
