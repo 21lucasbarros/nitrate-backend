@@ -46,6 +46,7 @@ public class SeriesDiaryService {
 
     @Transactional
     public SeriesReviewDTO criar(User user, SeriesReviewRequestDTO request) {
+        NitrateAccountService.somenteListas(user, "A conta do Nitrate não registra filmes nem séries.");
         if (request.seriesId() == null) {
             throw new ValidacaoException("Informe a série (seriesId)");
         }
@@ -61,6 +62,7 @@ public class SeriesDiaryService {
      */
     @Transactional
     public SeriesReviewDTO aceitarColaboracao(User user, Long collaborationId, SeriesReviewRequestDTO request) {
+        NitrateAccountService.somenteListas(user, "A conta do Nitrate não registra filmes nem séries.");
         SeriesReviewCollaboration c = collaborationService.paraResponder(user, collaborationId);
         SeriesReview original = c.getAuthorReview();
         boolean compartilhada = request == null;
@@ -192,6 +194,7 @@ public class SeriesDiaryService {
     // idempotente: adicionar o que já está na lista não muda nada
     @Transactional
     public void adicionarNaWatchlist(User user, Long seriesId) {
+        NitrateAccountService.somenteListas(user, "A conta do Nitrate não tem watchlist.");
         Series serie = seriesService.buscar(seriesId);
         if (!seriesWatchlistRepository.existsByUserAndSeries(user, serie)) {
             seriesWatchlistRepository.save(new SeriesWatchlistItem(user, serie));

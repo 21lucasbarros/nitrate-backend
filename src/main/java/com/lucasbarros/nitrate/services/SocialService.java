@@ -58,6 +58,7 @@ public class SocialService {
     // idempotente: seguir quem já segue não faz nada
     @Transactional
     public void seguir(User eu, String username) {
+        NitrateAccountService.somenteListas(eu, "A conta do Nitrate não segue perfis.");
         User alvo = buscarPorUsername(username);
         if (alvo.getId().equals(eu.getId())) {
             throw new ValidacaoException("Você não pode seguir a si mesmo");
@@ -168,6 +169,7 @@ public class SocialService {
     /** substitui a lista inteira; a ordem recebida é a ordem do perfil */
     @Transactional
     public List<MovieDTO> definirFavoritos(User eu, List<Long> movieIds) {
+        NitrateAccountService.somenteListas(eu, "A conta do Nitrate não tem filmes favoritos.");
         // repetidos contam uma vez só
         List<Long> ids = new ArrayList<>(new LinkedHashSet<>(movieIds == null ? List.of() : movieIds));
         if (ids.size() > MAX_FAVORITOS) {

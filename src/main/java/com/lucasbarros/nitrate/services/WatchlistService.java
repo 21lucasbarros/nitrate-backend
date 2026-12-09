@@ -26,6 +26,7 @@ public class WatchlistService {
     // idempotente: adicionar um filme que já está na lista só devolve o item existente
     @Transactional
     public WatchlistItemDTO adicionar(User user, Long movieId) {
+        NitrateAccountService.somenteListas(user, "A conta do Nitrate não tem watchlist.");
         Movie filme = buscarFilme(movieId);
         WatchlistItem item = watchlistRepository.findByUserAndMovie(user, filme)
                 .orElseGet(() -> watchlistRepository.save(new WatchlistItem(user, filme)));

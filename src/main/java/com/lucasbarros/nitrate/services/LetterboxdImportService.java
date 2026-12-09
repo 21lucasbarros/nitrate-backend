@@ -40,6 +40,7 @@ public class LetterboxdImportService {
     @Autowired private WatchlistService watchlistService;
 
     public List<ItemResult> importarLote(User user, List<Item> itens) {
+        NitrateAccountService.somenteListas(user, "A conta do Nitrate não importa diário.");
         if (itens == null || itens.isEmpty()) return List.of();
         if (itens.size() > MAX_LOTE) {
             throw new ValidacaoException("Envie no máximo " + MAX_LOTE + " filmes por lote");

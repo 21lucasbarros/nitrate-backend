@@ -52,6 +52,7 @@ public class FavoritePeopleService {
      */
     @Transactional
     public List<FavoritePersonDTO> definirFavoritos(User eu, FavoritePerson.Kind tipo, List<Long> tmdbIds) {
+        NitrateAccountService.somenteListas(eu, "A conta do Nitrate não tem atores nem diretores favoritos.");
         // repetidos contam uma vez só
         List<Long> ids = new ArrayList<>(new LinkedHashSet<>(tmdbIds == null ? List.of() : tmdbIds));
         if (ids.size() > MAX_FAVORITOS) {

@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.services.exceptions.ForbiddenException;
 import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.entities.User;
 import com.lucasbarros.nitrate.repositories.UserRepository;
@@ -59,6 +60,14 @@ public class NitrateAccountService {
         return user != null
                 && USERNAME.equalsIgnoreCase(user.getUsername())
                 && (EMAIL.equalsIgnoreCase(user.getEmail()) || EMAIL_ANTIGO.equalsIgnoreCase(user.getEmail()));
+    }
+
+    /**
+     * A conta oficial só publica listas: diário, watchlist, favoritos, importação e seguir perfis
+     * são recusados com 403 (seguir o Nitrate, curtir e comentar continuam valendo).
+     */
+    public static void somenteListas(User user, String mensagem) {
+        if (ehConta(user)) throw new ForbiddenException(mensagem);
     }
 
     private static String senhaAleatoria() {

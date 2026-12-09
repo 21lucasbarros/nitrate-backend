@@ -42,6 +42,7 @@ public class ReviewService {
 
     @Transactional
     public ReviewDTO criar(User user, ReviewRequestDTO request) {
+        NitrateAccountService.somenteListas(user, "A conta do Nitrate não registra filmes nem séries.");
         if (request.getMovieId() == null) {
             throw new ValidacaoException("Informe o filme (movieId)");
         }
@@ -59,6 +60,7 @@ public class ReviewService {
      */
     @Transactional
     public ReviewDTO aceitarColaboracao(User user, Long collaborationId, ReviewRequestDTO request) {
+        NitrateAccountService.somenteListas(user, "A conta do Nitrate não registra filmes nem séries.");
         ReviewCollaboration c = collaborationService.paraResponder(user, collaborationId);
         Review original = c.getAuthorReview();
         boolean compartilhada = request == null;
