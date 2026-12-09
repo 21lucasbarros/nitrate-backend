@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.resources;
 
+import com.lucasbarros.nitrate.dto.FranchiseCatalogItemDTO;
 import com.lucasbarros.nitrate.dto.FranchiseDTO;
 import com.lucasbarros.nitrate.dto.FranchiseSummaryDTO;
 import com.lucasbarros.nitrate.services.FranchiseService;
@@ -15,6 +16,12 @@ public class FranchiseResource {
 
     @Autowired
     private FranchiseService franchiseService;
+
+    // o catálogo: as franquias conhecidas, com a ficha e de que franquia cada uma é parte
+    @GetMapping
+    public List<FranchiseCatalogItemDTO> catalogo() {
+        return franchiseService.catalogo();
+    }
 
     @GetMapping("/search")
     public List<FranchiseSummaryDTO> pesquisar(@RequestParam(defaultValue = "") String q) {

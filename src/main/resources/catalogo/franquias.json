@@ -1,0 +1,811 @@
+{
+  "franquias": [
+    {
+      "slug": "star-wars", "nome": "Star Wars", "nomeOriginal": "Star Wars",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Lucasfilm", "generos": ["Ficção científica", "Aventura", "Fantasia"],
+      "descricao": "A saga da família Skywalker numa galáxia muito, muito distante, criada por George Lucas em 1977, com as trilogias original, prelúdio e sequência e os filmes derivados Rogue One e Han Solo.",
+      "colecoes": [10], "filmes": [330459, 348350],
+      "series": [83867, 82856, 92830, 115036, 114461, 114479, 202879]
+    },
+    {
+      "slug": "star-trek", "nome": "Star Trek", "nomeOriginal": "Star Trek",
+      "tipo": "FRANQUIA", "origem": "TV", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Paramount Pictures", "generos": ["Ficção científica", "Aventura"],
+      "descricao": "Nascida na série de TV criada por Gene Roddenberry em 1966: os filmes da tripulação original, os da Nova Geração e os da linha do tempo alternativa iniciada em 2009.",
+      "colecoes": [151, 115570, 115575]
+    },
+    {
+      "slug": "harry-potter", "nome": "Harry Potter", "nomeOriginal": "Harry Potter",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Warner Bros.", "generos": ["Fantasia", "Aventura"],
+      "descricao": "Os oito filmes baseados nos livros de J.K. Rowling, dos primeiros anos de Harry em Hogwarts à batalha final contra Voldemort.",
+      "colecoes": [1241]
+    },
+    {
+      "slug": "animais-fantasticos", "nome": "Animais Fantásticos", "nomeOriginal": "Fantastic Beasts",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Warner Bros.", "generos": ["Fantasia", "Aventura"],
+      "descricao": "As aventuras de Newt Scamander décadas antes de Harry Potter, no mesmo mundo bruxo, com roteiros de J.K. Rowling.",
+      "colecoes": [435259],
+      "relacoes": [{ "tipo": "DERIVADA_DE", "alvo": "harry-potter" }]
+    },
+    {
+      "slug": "o-senhor-dos-aneis", "nome": "O Senhor dos Anéis", "nomeOriginal": "The Lord of the Rings",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "FICCAO_FANTASIA",
+      "estudio": "New Line Cinema", "generos": ["Fantasia", "Aventura"],
+      "descricao": "A trilogia de Peter Jackson baseada na obra de J.R.R. Tolkien: a jornada da Sociedade do Anel para destruir o Um Anel na Terra-média.",
+      "colecoes": [119],
+      "relacoes": [{ "tipo": "MESMO_UNIVERSO", "alvo": "o-hobbit" }]
+    },
+    {
+      "slug": "o-hobbit", "nome": "O Hobbit", "nomeOriginal": "The Hobbit",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "FICCAO_FANTASIA",
+      "estudio": "New Line Cinema e Warner Bros.", "generos": ["Fantasia", "Aventura"],
+      "descricao": "A trilogia de Peter Jackson sobre a viagem de Bilbo Bolseiro com os anões até a Montanha Solitária, sessenta anos antes de O Senhor dos Anéis.",
+      "colecoes": [121938]
+    },
+    {
+      "slug": "duna", "nome": "Duna", "nomeOriginal": "Dune",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Legendary Pictures e Warner Bros.", "generos": ["Ficção científica", "Aventura"],
+      "descricao": "A adaptação de Denis Villeneuve dos livros de Frank Herbert: Paul Atreides, Arrakis e a guerra pela especiaria.",
+      "colecoes": [726871]
+    },
+    {
+      "slug": "avatar", "nome": "Avatar", "nomeOriginal": "Avatar",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "FICCAO_FANTASIA",
+      "estudio": "20th Century Studios", "generos": ["Ficção científica", "Aventura"],
+      "descricao": "A saga de James Cameron em Pandora, onde Jake Sully se une aos Na'vi contra a exploração humana da lua.",
+      "colecoes": [87096]
+    },
+    {
+      "slug": "matrix", "nome": "Matrix", "nomeOriginal": "The Matrix",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Warner Bros.", "generos": ["Ficção científica", "Ação"],
+      "descricao": "A criação das Wachowski em que Neo descobre que a realidade é uma simulação controlada por máquinas.",
+      "colecoes": [2344]
+    },
+    {
+      "slug": "de-volta-para-o-futuro", "nome": "De Volta para o Futuro", "nomeOriginal": "Back to the Future",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Universal Pictures e Amblin", "generos": ["Ficção científica", "Aventura", "Comédia"],
+      "descricao": "A trilogia de Robert Zemeckis com Marty McFly e Doc Brown viajando no tempo num DeLorean.",
+      "colecoes": [264]
+    },
+    {
+      "slug": "o-exterminador-do-futuro", "nome": "O Exterminador do Futuro", "nomeOriginal": "The Terminator",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Orion, Carolco, Warner Bros. e Paramount", "generos": ["Ficção científica", "Ação"],
+      "descricao": "Criada por James Cameron em 1984: ciborgues enviados do futuro numa guerra entre a humanidade e a Skynet.",
+      "colecoes": [528]
+    },
+    {
+      "slug": "alien", "nome": "Alien", "nomeOriginal": "Alien",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "FICCAO_FANTASIA",
+      "estudio": "20th Century Studios", "generos": ["Ficção científica", "Terror"],
+      "descricao": "O terror espacial iniciado por Ridley Scott em 1979, com a saga de Ellen Ripley, os prelúdios Prometheus e Covenant e Alien: Romulus.",
+      "colecoes": [8091, 135416, 1434946],
+      "relacoes": [{ "tipo": "CROSSOVER", "alvo": "predador" }]
+    },
+    {
+      "slug": "predador", "nome": "Predador", "nomeOriginal": "Predator",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "FICCAO_FANTASIA",
+      "estudio": "20th Century Studios", "generos": ["Ficção científica", "Ação", "Terror"],
+      "descricao": "Caçadores alienígenas que perseguem as presas mais perigosas, de 1987 a O Predador: A Caçada e Terras Selvagens, com os dois Alien vs. Predador.",
+      "colecoes": [399, 115762]
+    },
+    {
+      "slug": "jurassic-park", "nome": "Jurassic Park / Jurassic World", "nomeOriginal": "Jurassic Park",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Universal Pictures e Amblin", "generos": ["Aventura", "Ficção científica"],
+      "descricao": "Dinossauros recriados por engenharia genética, a partir do livro de Michael Crichton: a trilogia Jurassic Park e a continuação Jurassic World, na mesma continuidade.",
+      "colecoes": [328], "series": [93741, 237512]
+    },
+    {
+      "slug": "planeta-dos-macacos", "nome": "Planeta dos Macacos", "nomeOriginal": "Planet of the Apes",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "FICCAO_FANTASIA",
+      "estudio": "20th Century Studios", "generos": ["Ficção científica", "Ação"],
+      "descricao": "Baseada no livro de Pierre Boulle: a série original iniciada em 1968, a refilmagem de Tim Burton e a saga de César iniciada em 2011.",
+      "colecoes": [1709, 173710], "filmes": [869]
+    },
+    {
+      "slug": "mad-max", "nome": "Mad Max", "nomeOriginal": "Mad Max",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Warner Bros.", "generos": ["Ação", "Ficção científica"],
+      "descricao": "O deserto pós-apocalíptico de George Miller, de Max Rockatansky em 1979 a Estrada da Fúria e Furiosa.",
+      "colecoes": [8945]
+    },
+    {
+      "slug": "godzilla", "nome": "Godzilla", "nomeOriginal": "Gojira",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Toho e Legendary Pictures", "generos": ["Ficção científica", "Ação"],
+      "descricao": "O monstro criado pela Toho em 1954: as eras japonesas Heisei e Millennium, Shin Godzilla, Godzilla Minus One, a versão americana de 1998 e o MonsterVerse da Legendary.",
+      "colecoes": [535313, 1539140, 374511, 374512], "filmes": [1678, 929, 315011, 940721],
+      "relacoes": [{ "tipo": "CROSSOVER", "alvo": "king-kong" }]
+    },
+    {
+      "slug": "king-kong", "nome": "King Kong", "nomeOriginal": "King Kong",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "FICCAO_FANTASIA",
+      "estudio": "RKO, Universal e Legendary Pictures", "generos": ["Aventura", "Ficção científica"],
+      "descricao": "O gorila gigante da Ilha da Caveira, de 1933 às versões de 1976 e 2005 e ao MonsterVerse, onde enfrenta Godzilla.",
+      "colecoes": [135495, 135498], "filmes": [254, 293167, 399566, 823464]
+    },
+    {
+      "slug": "transformers", "nome": "Transformers", "nomeOriginal": "Transformers",
+      "tipo": "FRANQUIA", "origem": "BRINQUEDO", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Paramount Pictures", "generos": ["Ação", "Ficção científica"],
+      "descricao": "Os robôs da Hasbro que se transformam em veículos: os cinco filmes de Michael Bay, Bumblebee, O Despertar das Feras e a animação Transformers: O Início.",
+      "colecoes": [8650], "filmes": [424783, 667538, 698687]
+    },
+    {
+      "slug": "os-caca-fantasmas", "nome": "Os Caça-Fantasmas", "nomeOriginal": "Ghostbusters",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Columbia Pictures", "generos": ["Comédia", "Fantasia"],
+      "descricao": "Cientistas que caçam fantasmas em Nova York, de 1984 aos filmes de Mais Além e Apocalipse de Gelo, com a versão de 2016.",
+      "colecoes": [2980], "filmes": [43074]
+    },
+    {
+      "slug": "homens-de-preto", "nome": "MIB: Homens de Preto", "nomeOriginal": "Men in Black",
+      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Columbia Pictures e Amblin", "generos": ["Ficção científica", "Comédia", "Ação"],
+      "descricao": "A agência secreta que vigia os alienígenas na Terra, baseada nos quadrinhos de Lowell Cunningham.",
+      "colecoes": [86055], "filmes": [479455]
+    },
+    {
+      "slug": "indiana-jones", "nome": "Indiana Jones", "nomeOriginal": "Indiana Jones",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Lucasfilm e Paramount", "generos": ["Aventura", "Ação"],
+      "descricao": "O arqueólogo aventureiro criado por George Lucas e Steven Spielberg, de Os Caçadores da Arca Perdida a A Relíquia do Destino.",
+      "colecoes": [84]
+    },
+    {
+      "slug": "piratas-do-caribe", "nome": "Piratas do Caribe", "nomeOriginal": "Pirates of the Caribbean",
+      "tipo": "FRANQUIA", "origem": "ATRACAO", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Walt Disney Pictures", "generos": ["Aventura", "Fantasia"],
+      "descricao": "As aventuras do capitão Jack Sparrow, inspiradas na atração dos parques da Disney.",
+      "colecoes": [295]
+    },
+    {
+      "slug": "as-cronicas-de-narnia", "nome": "As Crônicas de Nárnia", "nomeOriginal": "The Chronicles of Narnia",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Walden Media, Disney e 20th Century Fox", "generos": ["Fantasia", "Aventura"],
+      "descricao": "Os irmãos Pevensie no mundo mágico de Nárnia, baseado nos livros de C.S. Lewis.",
+      "colecoes": [420]
+    },
+    {
+      "slug": "jogos-vorazes", "nome": "Jogos Vorazes", "nomeOriginal": "The Hunger Games",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Lionsgate", "generos": ["Ficção científica", "Aventura", "Ação"],
+      "descricao": "Baseada nos livros de Suzanne Collins: Katniss Everdeen contra a Capital de Panem e os prelúdios sobre os jogos de outras gerações.",
+      "colecoes": [131635, 1701563]
+    },
+    {
+      "slug": "divergente", "nome": "Divergente", "nomeOriginal": "Divergent",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "FICCAO_FANTASIA",
+      "estudio": "Lionsgate", "generos": ["Ficção científica", "Aventura"],
+      "descricao": "Tris Prior numa Chicago futurista dividida em facções, baseada nos livros de Veronica Roth.",
+      "colecoes": [283579]
+    },
+
+    {
+      "slug": "mcu", "nome": "Universo Cinematográfico Marvel", "nomeOriginal": "Marvel Cinematic Universe",
+      "tipo": "UNIVERSO", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Marvel Studios", "generos": ["Super-heróis", "Ação", "Ficção científica"],
+      "descricao": "Os filmes e as séries do Marvel Studios numa só continuidade, da Saga do Infinito à do Multiverso.",
+      "id": 9000000001,
+      "filmes": [1726, 1724, 10138, 10195, 1771, 24428, 68721, 76338, 100402, 118340, 99861, 102899, 271110, 284052, 283995, 315635, 284053, 284054, 299536, 363088, 299537, 299534, 429617, 497698, 566525, 524434, 634649, 453395, 616037, 505642, 640146, 447365, 609681, 533535, 822119, 986056, 617126, 1003596, 1003598, 969681],
+      "series": [85271, 88396, 84958, 91363, 88329, 92749, 92782, 92783, 114472, 122226, 138501, 202555, 114471, 138503, 138505, 213375]
+    },
+    {
+      "slug": "homem-de-ferro", "nome": "Homem de Ferro", "nomeOriginal": "Iron Man",
+      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Marvel Studios", "generos": ["Super-heróis", "Ação"],
+      "descricao": "A trilogia de Tony Stark, que abriu o Universo Cinematográfico Marvel em 2008.",
+      "colecoes": [131292],
+      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "mcu" }]
+    },
+    {
+      "slug": "thor", "nome": "Thor", "nomeOriginal": "Thor",
+      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Marvel Studios", "generos": ["Super-heróis", "Ação", "Fantasia"],
+      "descricao": "Os filmes solo do deus do trovão no Universo Cinematográfico Marvel.",
+      "colecoes": [131296],
+      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "mcu" }]
+    },
+    {
+      "slug": "capitao-america", "nome": "Capitão América", "nomeOriginal": "Captain America",
+      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Marvel Studios", "generos": ["Super-heróis", "Ação"],
+      "descricao": "Os filmes solo de Steve Rogers e, depois, de Sam Wilson no Universo Cinematográfico Marvel.",
+      "colecoes": [131295],
+      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "mcu" }]
+    },
+    {
+      "slug": "vingadores", "nome": "Vingadores", "nomeOriginal": "The Avengers",
+      "tipo": "SAGA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Marvel Studios", "generos": ["Super-heróis", "Ação"],
+      "descricao": "Os filmes que reúnem os heróis do Universo Cinematográfico Marvel.",
+      "colecoes": [86311],
+      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "mcu" }]
+    },
+    {
+      "slug": "x-men", "nome": "X-Men", "nomeOriginal": "X-Men",
+      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "20th Century Fox", "generos": ["Super-heróis", "Ação", "Ficção científica"],
+      "descricao": "Os mutantes da Marvel no cinema da Fox, de 2000 a Fênix Negra, com a trilogia do Wolverine.",
+      "colecoes": [748]
+    },
+    {
+      "slug": "wolverine", "nome": "Wolverine", "nomeOriginal": "The Wolverine",
+      "tipo": "SAGA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "20th Century Fox", "generos": ["Super-heróis", "Ação"],
+      "descricao": "A trilogia solo de Hugh Jackman como Logan, de X-Men Origens a Logan.",
+      "colecoes": [453993],
+      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "x-men" }]
+    },
+    {
+      "slug": "deadpool", "nome": "Deadpool", "nomeOriginal": "Deadpool",
+      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "20th Century Fox e Marvel Studios", "generos": ["Super-heróis", "Ação", "Comédia"],
+      "descricao": "O mercenário tagarela de Ryan Reynolds: dois filmes no universo X-Men da Fox e Deadpool & Wolverine, já no Universo Cinematográfico Marvel.",
+      "colecoes": [448150],
+      "relacoes": [{ "tipo": "DERIVADA_DE", "alvo": "x-men" }, { "tipo": "APARECE_EM", "alvo": "mcu" }]
+    },
+    {
+      "slug": "homem-aranha", "nome": "Homem-Aranha", "nomeOriginal": "Spider-Man",
+      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Sony Pictures e Marvel Studios", "generos": ["Super-heróis", "Ação"],
+      "descricao": "Peter Parker e os outros Aranhas no cinema: a trilogia de Sam Raimi, O Espetacular Homem-Aranha, os filmes no Universo Cinematográfico Marvel e o Aranhaverso.",
+      "id": 9000000004,
+      "relacoes": [{ "tipo": "APARECE_EM", "alvo": "mcu" }]
+    },
+    {
+      "slug": "homem-aranha-trilogia-raimi", "nome": "Homem-Aranha (trilogia de Sam Raimi)", "nomeOriginal": "Spider-Man",
+      "tipo": "SAGA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Sony Pictures", "generos": ["Super-heróis", "Ação"],
+      "descricao": "Tobey Maguire como Peter Parker nos três filmes de Sam Raimi.",
+      "colecoes": [556],
+      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "homem-aranha" }]
+    },
+    {
+      "slug": "o-espetacular-homem-aranha", "nome": "O Espetacular Homem-Aranha", "nomeOriginal": "The Amazing Spider-Man",
+      "tipo": "SAGA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Sony Pictures", "generos": ["Super-heróis", "Ação"],
+      "descricao": "Andrew Garfield como Peter Parker nos dois filmes de Marc Webb.",
+      "colecoes": [125574],
+      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "homem-aranha" }]
+    },
+    {
+      "slug": "homem-aranha-mcu", "nome": "Homem-Aranha (MCU)", "nomeOriginal": "Spider-Man (MCU)",
+      "tipo": "SAGA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Sony Pictures e Marvel Studios", "generos": ["Super-heróis", "Ação"],
+      "descricao": "Tom Holland como Peter Parker nos filmes solo dentro do Universo Cinematográfico Marvel.",
+      "colecoes": [531241],
+      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "homem-aranha" }, { "tipo": "PARTE_DE", "alvo": "mcu" }]
+    },
+    {
+      "slug": "aranhaverso", "nome": "Aranhaverso", "nomeOriginal": "Spider-Verse",
+      "tipo": "SAGA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Sony Pictures Animation", "generos": ["Super-heróis", "Animação", "Ação"],
+      "descricao": "As animações com Miles Morales e os Homens-Aranha de outras dimensões.",
+      "colecoes": [573436],
+      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "homem-aranha" }]
+    },
+    {
+      "slug": "dceu", "nome": "Universo Estendido DC", "nomeOriginal": "DC Extended Universe",
+      "tipo": "UNIVERSO", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Warner Bros. e DC Films", "generos": ["Super-heróis", "Ação"],
+      "descricao": "O universo compartilhado da DC na Warner, de O Homem de Aço (2013) a Aquaman 2 (2023).",
+      "id": 9000000003,
+      "filmes": [49521, 209112, 297761, 297762, 141052, 297802, 287947, 495764, 464052, 791373, 436969, 436270, 594767, 298618, 565770, 572802]
+    },
+    {
+      "slug": "dcu", "nome": "Universo DC (DCU)", "nomeOriginal": "DC Universe",
+      "tipo": "UNIVERSO", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "DC Studios", "generos": ["Super-heróis", "Ação"],
+      "descricao": "O universo de James Gunn e Peter Safran, a partir de Comando das Criaturas.",
+      "id": 9000000002, "colecoes": [1540907],
+      "filmes": [1061474, 1081003, 1400940, 1523140],
+      "series": [219543, 110492, 95350]
+    },
+    {
+      "slug": "batman", "nome": "Batman", "nomeOriginal": "Batman",
+      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Warner Bros.", "generos": ["Super-heróis", "Ação", "Policial"],
+      "descricao": "O Cavaleiro das Trevas de Gotham nos filmes solo: o de 1966, os de Tim Burton e Joel Schumacher, a trilogia de Christopher Nolan e The Batman.",
+      "id": 9000000005, "filmes": [2661],
+      "relacoes": [{ "tipo": "APARECE_EM", "alvo": "dceu" }]
+    },
+    {
+      "slug": "batman-1989", "nome": "Batman (1989–1997)", "nomeOriginal": "Batman",
+      "tipo": "SAGA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Warner Bros.", "generos": ["Super-heróis", "Ação"],
+      "descricao": "Os dois filmes de Tim Burton e os dois de Joel Schumacher.",
+      "colecoes": [120794],
+      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "batman" }]
+    },
+    {
+      "slug": "o-cavaleiro-das-trevas", "nome": "O Cavaleiro das Trevas", "nomeOriginal": "The Dark Knight",
+      "tipo": "SAGA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Warner Bros. e Legendary Pictures", "generos": ["Super-heróis", "Ação", "Policial"],
+      "descricao": "A trilogia de Christopher Nolan com Christian Bale.",
+      "colecoes": [263],
+      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "batman" }]
+    },
+    {
+      "slug": "the-batman", "nome": "The Batman", "nomeOriginal": "The Batman",
+      "tipo": "SAGA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Warner Bros.", "generos": ["Super-heróis", "Policial"],
+      "descricao": "A saga de Matt Reeves com Robert Pattinson.",
+      "colecoes": [948485],
+      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "batman" }]
+    },
+    {
+      "slug": "superman", "nome": "Superman", "nomeOriginal": "Superman",
+      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Warner Bros.", "generos": ["Super-heróis", "Ação"],
+      "descricao": "O Homem de Aço no cinema: os filmes com Christopher Reeve, Superman: O Retorno, os de Zack Snyder e o Superman de James Gunn.",
+      "id": 9000000006, "colecoes": [209131], "filmes": [1452, 1061474, 1523140],
+      "relacoes": [{ "tipo": "APARECE_EM", "alvo": "dceu" }, { "tipo": "APARECE_EM", "alvo": "dcu" }]
+    },
+    {
+      "slug": "superman-1978", "nome": "Superman (1978–1987)", "nomeOriginal": "Superman",
+      "tipo": "SAGA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Warner Bros.", "generos": ["Super-heróis", "Ação"],
+      "descricao": "Os quatro filmes com Christopher Reeve.",
+      "colecoes": [8537],
+      "relacoes": [{ "tipo": "PARTE_DE", "alvo": "superman" }]
+    },
+    {
+      "slug": "blade", "nome": "Blade", "nomeOriginal": "Blade",
+      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "New Line Cinema", "generos": ["Super-heróis", "Ação", "Terror"],
+      "descricao": "Wesley Snipes como o caçador de vampiros da Marvel, numa trilogia de 1998 a 2004.",
+      "colecoes": [735]
+    },
+    {
+      "slug": "quarteto-fantastico", "nome": "Quarteto Fantástico", "nomeOriginal": "Fantastic Four",
+      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "20th Century Fox e Marvel Studios", "generos": ["Super-heróis", "Ação", "Ficção científica"],
+      "descricao": "A primeira família da Marvel: os dois filmes de 2005 e 2007, a versão de 2015 e Primeiros Passos, já no Universo Cinematográfico Marvel.",
+      "colecoes": [9744], "filmes": [166424, 617126],
+      "relacoes": [{ "tipo": "APARECE_EM", "alvo": "mcu" }]
+    },
+    {
+      "slug": "as-tartarugas-ninja", "nome": "As Tartarugas Ninja", "nomeOriginal": "Teenage Mutant Ninja Turtles",
+      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "New Line Cinema e Paramount", "generos": ["Ação", "Aventura", "Comédia"],
+      "descricao": "Leonardo, Raphael, Donatello e Michelangelo nos filmes dos anos 1990, na animação de 2007, nos de Michael Bay e em Caos Mutante.",
+      "colecoes": [1582, 401562, 1156855], "filmes": [1273]
+    },
+    {
+      "slug": "hellboy", "nome": "Hellboy", "nomeOriginal": "Hellboy",
+      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Columbia, Universal e Lionsgate", "generos": ["Super-heróis", "Fantasia", "Ação"],
+      "descricao": "O investigador paranormal de Mike Mignola: os dois filmes de Guillermo del Toro e as versões de 2019 e 2024.",
+      "colecoes": [17235], "filmes": [456740, 1087822]
+    },
+    {
+      "slug": "kick-ass", "nome": "Kick-Ass", "nomeOriginal": "Kick-Ass",
+      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "SUPER_HEROIS",
+      "estudio": "Lionsgate e Universal", "generos": ["Ação", "Comédia"],
+      "descricao": "Um adolescente sem poderes que decide virar super-herói, baseado nos quadrinhos de Mark Millar e John Romita Jr.",
+      "colecoes": [179892]
+    },
+
+    {
+      "slug": "james-bond", "nome": "007", "nomeOriginal": "James Bond",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "ACAO",
+      "estudio": "Eon Productions e MGM", "generos": ["Ação", "Espionagem", "Aventura"],
+      "descricao": "O espião criado por Ian Fleming, nos filmes oficiais da Eon Productions desde O Satânico Dr. No (1962).",
+      "colecoes": [645]
+    },
+    {
+      "slug": "missao-impossivel", "nome": "Missão: Impossível", "nomeOriginal": "Mission: Impossible",
+      "tipo": "FRANQUIA", "origem": "TV", "categoria": "ACAO",
+      "estudio": "Paramount Pictures", "generos": ["Ação", "Espionagem"],
+      "descricao": "Tom Cruise como o agente Ethan Hunt, a partir da série de TV de 1966.",
+      "colecoes": [87359]
+    },
+    {
+      "slug": "velozes-furiosos", "nome": "Velozes e Furiosos", "nomeOriginal": "The Fast and the Furious",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ACAO",
+      "estudio": "Universal Pictures", "generos": ["Ação", "Policial"],
+      "descricao": "Dominic Toretto e a família, dos rachas de Los Angeles a missões pelo mundo, com o derivado Hobbs & Shaw.",
+      "colecoes": [9485]
+    },
+    {
+      "slug": "john-wick", "nome": "John Wick", "nomeOriginal": "John Wick",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ACAO",
+      "estudio": "Lionsgate", "generos": ["Ação", "Policial"],
+      "descricao": "Keanu Reeves como o assassino aposentado que volta ao submundo da Alta Cúpula.",
+      "colecoes": [404609]
+    },
+    {
+      "slug": "rocky", "nome": "Rocky", "nomeOriginal": "Rocky",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "DRAMA_COMEDIA",
+      "estudio": "United Artists e MGM", "generos": ["Drama", "Esporte"],
+      "descricao": "Sylvester Stallone como Rocky Balboa, o boxeador da Filadélfia, em seis filmes de 1976 a 2006.",
+      "colecoes": [1575]
+    },
+    {
+      "slug": "creed", "nome": "Creed", "nomeOriginal": "Creed",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "DRAMA_COMEDIA",
+      "estudio": "MGM e Warner Bros.", "generos": ["Drama", "Esporte"],
+      "descricao": "Adonis Creed, filho de Apollo, treinado por Rocky Balboa: a continuação de Rocky com protagonista próprio.",
+      "colecoes": [553717],
+      "relacoes": [{ "tipo": "DERIVADA_DE", "alvo": "rocky" }]
+    },
+    {
+      "slug": "rambo", "nome": "Rambo", "nomeOriginal": "Rambo",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "ACAO",
+      "estudio": "Carolco e Lionsgate", "generos": ["Ação", "Guerra"],
+      "descricao": "Sylvester Stallone como o veterano do Vietnã John Rambo, a partir do livro de David Morrell.",
+      "colecoes": [5039]
+    },
+    {
+      "slug": "duro-de-matar", "nome": "Duro de Matar", "nomeOriginal": "Die Hard",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "ACAO",
+      "estudio": "20th Century Fox", "generos": ["Ação", "Policial"],
+      "descricao": "Bruce Willis como o policial John McClane, sempre no lugar errado na hora errada.",
+      "colecoes": [1570]
+    },
+    {
+      "slug": "maquina-mortifera", "nome": "Máquina Mortífera", "nomeOriginal": "Lethal Weapon",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ACAO",
+      "estudio": "Warner Bros.", "generos": ["Ação", "Policial", "Comédia"],
+      "descricao": "Os parceiros Riggs e Murtaugh, Mel Gibson e Danny Glover, na polícia de Los Angeles.",
+      "colecoes": [945]
+    },
+    {
+      "slug": "os-mercenarios", "nome": "Os Mercenários", "nomeOriginal": "The Expendables",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ACAO",
+      "estudio": "Lionsgate", "generos": ["Ação"],
+      "descricao": "Sylvester Stallone reúne astros do cinema de ação num grupo de mercenários.",
+      "colecoes": [126125]
+    },
+    {
+      "slug": "bad-boys", "nome": "Bad Boys", "nomeOriginal": "Bad Boys",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ACAO",
+      "estudio": "Columbia Pictures", "generos": ["Ação", "Policial", "Comédia"],
+      "descricao": "Will Smith e Martin Lawrence como os detetives Mike Lowrey e Marcus Burnett, em Miami.",
+      "colecoes": [14890]
+    },
+    {
+      "slug": "bourne", "nome": "Bourne", "nomeOriginal": "Bourne",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "ACAO",
+      "estudio": "Universal Pictures", "generos": ["Ação", "Espionagem"],
+      "descricao": "O agente sem memória Jason Bourne, dos livros de Robert Ludlum, com o derivado O Legado Bourne.",
+      "colecoes": [31562]
+    },
+    {
+      "slug": "kingsman", "nome": "Kingsman", "nomeOriginal": "Kingsman",
+      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "ACAO",
+      "estudio": "20th Century Fox", "generos": ["Ação", "Espionagem", "Comédia"],
+      "descricao": "A agência secreta de espiões britânicos de Matthew Vaughn, baseada nos quadrinhos de Mark Millar e Dave Gibbons.",
+      "colecoes": [391860]
+    },
+    {
+      "slug": "sherlock-holmes", "nome": "Sherlock Holmes", "nomeOriginal": "Sherlock Holmes",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "ACAO",
+      "estudio": "Warner Bros.", "generos": ["Ação", "Mistério", "Aventura"],
+      "descricao": "Os filmes de Guy Ritchie com Robert Downey Jr. como o detetive de Arthur Conan Doyle e Jude Law como Watson.",
+      "colecoes": [102322]
+    },
+    {
+      "slug": "um-tira-da-pesada", "nome": "Um Tira da Pesada", "nomeOriginal": "Beverly Hills Cop",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ACAO",
+      "estudio": "Paramount Pictures", "generos": ["Ação", "Comédia", "Policial"],
+      "descricao": "Eddie Murphy como Axel Foley, o policial de Detroit em Beverly Hills.",
+      "colecoes": [85861]
+    },
+    {
+      "slug": "busca-implacavel", "nome": "Busca Implacável", "nomeOriginal": "Taken",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ACAO",
+      "estudio": "EuropaCorp e 20th Century Fox", "generos": ["Ação", "Suspense"],
+      "descricao": "Liam Neeson como o ex-agente Bryan Mills e o seu conjunto muito particular de habilidades.",
+      "colecoes": [135483]
+    },
+    {
+      "slug": "karate-kid", "nome": "Karatê Kid", "nomeOriginal": "The Karate Kid",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ACAO",
+      "estudio": "Columbia Pictures", "generos": ["Ação", "Drama", "Esporte"],
+      "descricao": "O senhor Miyagi e seus alunos, de 1984 à versão de 2010 e a Karatê Kid: Lendas.",
+      "colecoes": [8580]
+    },
+    {
+      "slug": "resident-evil", "nome": "Resident Evil", "nomeOriginal": "Resident Evil",
+      "tipo": "FRANQUIA", "origem": "JOGO", "categoria": "ACAO",
+      "estudio": "Constantin Film e Screen Gems", "generos": ["Ação", "Terror", "Ficção científica"],
+      "descricao": "Baseada nos jogos da Capcom: os seis filmes com Milla Jovovich e a nova versão Bem-Vindo a Raccoon City.",
+      "colecoes": [17255], "filmes": [460458]
+    },
+    {
+      "slug": "tomb-raider", "nome": "Tomb Raider", "nomeOriginal": "Tomb Raider",
+      "tipo": "FRANQUIA", "origem": "JOGO", "categoria": "ACAO",
+      "estudio": "Paramount e Warner Bros.", "generos": ["Ação", "Aventura"],
+      "descricao": "A arqueóloga Lara Croft dos jogos: os dois filmes com Angelina Jolie e a versão de 2018 com Alicia Vikander.",
+      "colecoes": [2467], "filmes": [338970]
+    },
+
+    {
+      "slug": "toy-story", "nome": "Toy Story", "nomeOriginal": "Toy Story",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ANIMACAO",
+      "estudio": "Pixar", "generos": ["Animação", "Aventura", "Comédia"],
+      "descricao": "Woody, Buzz e os brinquedos que ganham vida quando ninguém está olhando, no primeiro longa feito todo em computação gráfica.",
+      "colecoes": [10194]
+    },
+    {
+      "slug": "shrek", "nome": "Shrek", "nomeOriginal": "Shrek",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "ANIMACAO",
+      "estudio": "DreamWorks Animation", "generos": ["Animação", "Comédia", "Fantasia"],
+      "descricao": "O ogro que vira os contos de fadas do avesso, baseado no livro de William Steig.",
+      "colecoes": [2150]
+    },
+    {
+      "slug": "meu-malvado-favorito", "nome": "Meu Malvado Favorito", "nomeOriginal": "Despicable Me",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ANIMACAO",
+      "estudio": "Illumination", "generos": ["Animação", "Comédia"],
+      "descricao": "Gru, o vilão que vira pai de três meninas, e os seus Minions.",
+      "colecoes": [86066]
+    },
+    {
+      "slug": "minions", "nome": "Minions", "nomeOriginal": "Minions",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ANIMACAO",
+      "estudio": "Illumination", "generos": ["Animação", "Comédia"],
+      "descricao": "Os ajudantes amarelos de Gru em filmes próprios, passados antes de Meu Malvado Favorito.",
+      "colecoes": [544669],
+      "relacoes": [{ "tipo": "DERIVADA_DE", "alvo": "meu-malvado-favorito" }]
+    },
+    {
+      "slug": "a-era-do-gelo", "nome": "A Era do Gelo", "nomeOriginal": "Ice Age",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ANIMACAO",
+      "estudio": "Blue Sky Studios", "generos": ["Animação", "Aventura", "Comédia"],
+      "descricao": "Manny, Sid, Diego e o esquilo Scrat na pré-história.",
+      "colecoes": [8354]
+    },
+    {
+      "slug": "madagascar", "nome": "Madagascar", "nomeOriginal": "Madagascar",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ANIMACAO",
+      "estudio": "DreamWorks Animation", "generos": ["Animação", "Aventura", "Comédia"],
+      "descricao": "Os animais do zoológico do Central Park perdidos pelo mundo.",
+      "colecoes": [14740]
+    },
+    {
+      "slug": "kung-fu-panda", "nome": "Kung Fu Panda", "nomeOriginal": "Kung Fu Panda",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ANIMACAO",
+      "estudio": "DreamWorks Animation", "generos": ["Animação", "Ação", "Comédia"],
+      "descricao": "Po, o panda que vira o Dragão Guerreiro.",
+      "colecoes": [77816]
+    },
+    {
+      "slug": "como-treinar-o-seu-dragao", "nome": "Como Treinar o Seu Dragão", "nomeOriginal": "How to Train Your Dragon",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "ANIMACAO",
+      "estudio": "DreamWorks Animation e Universal", "generos": ["Animação", "Aventura", "Fantasia"],
+      "descricao": "Soluço e o dragão Banguela, dos livros de Cressida Cowell: a trilogia animada e a versão com atores iniciada em 2025.",
+      "colecoes": [89137, 1458864]
+    },
+    {
+      "slug": "carros", "nome": "Carros", "nomeOriginal": "Cars",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ANIMACAO",
+      "estudio": "Pixar", "generos": ["Animação", "Comédia", "Esporte"],
+      "descricao": "Relâmpago McQueen e os amigos de Radiator Springs.",
+      "colecoes": [87118]
+    },
+    {
+      "slug": "monstros-sa", "nome": "Monstros S.A.", "nomeOriginal": "Monsters, Inc.",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ANIMACAO",
+      "estudio": "Pixar", "generos": ["Animação", "Comédia"],
+      "descricao": "Sulley e Mike, os monstros que assustam crianças para gerar energia, e o prelúdio Universidade Monstros.",
+      "colecoes": [137696]
+    },
+    {
+      "slug": "procurando-nemo", "nome": "Procurando Nemo / Dory", "nomeOriginal": "Finding Nemo",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ANIMACAO",
+      "estudio": "Pixar", "generos": ["Animação", "Aventura", "Comédia"],
+      "descricao": "Marlin atravessando o oceano atrás do filho Nemo e, depois, a busca de Dory pela família.",
+      "colecoes": [137697]
+    },
+    {
+      "slug": "frozen", "nome": "Frozen", "nomeOriginal": "Frozen",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ANIMACAO",
+      "estudio": "Walt Disney Animation Studios", "generos": ["Animação", "Fantasia", "Musical"],
+      "descricao": "As irmãs Elsa e Anna, de Arendelle, livremente inspiradas em A Rainha da Neve.",
+      "colecoes": [386382]
+    },
+    {
+      "slug": "o-rei-leao", "nome": "O Rei Leão", "nomeOriginal": "The Lion King",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ANIMACAO",
+      "estudio": "Walt Disney Pictures", "generos": ["Animação", "Drama", "Musical"],
+      "descricao": "Simba e o Ciclo da Vida: a animação de 1994 e as continuações, a nova versão de 2019 e Mufasa.",
+      "colecoes": [94032, 762512]
+    },
+    {
+      "slug": "os-incriveis", "nome": "Os Incríveis", "nomeOriginal": "The Incredibles",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ANIMACAO",
+      "estudio": "Pixar", "generos": ["Animação", "Ação", "Super-heróis"],
+      "descricao": "A família Pêra, de super-heróis aposentados, de volta à ação.",
+      "colecoes": [468222]
+    },
+    {
+      "slug": "hotel-transilvania", "nome": "Hotel Transilvânia", "nomeOriginal": "Hotel Transylvania",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ANIMACAO",
+      "estudio": "Sony Pictures Animation", "generos": ["Animação", "Comédia"],
+      "descricao": "Drácula e o hotel onde os monstros se escondem dos humanos.",
+      "colecoes": [185103]
+    },
+    {
+      "slug": "pokemon", "nome": "Pokémon", "nomeOriginal": "Pokémon",
+      "tipo": "FRANQUIA", "origem": "JOGO", "categoria": "ANIMACAO",
+      "estudio": "The Pokémon Company e OLM", "generos": ["Animação", "Aventura", "Fantasia"],
+      "descricao": "Os filmes do anime, de Mewtwo Contra-Ataca às gerações seguintes, e Detetive Pikachu, com atores.",
+      "colecoes": [34055, 661025, 661026, 661028, 661029, 661031], "filmes": [571891, 447404]
+    },
+    {
+      "slug": "bob-esponja", "nome": "Bob Esponja", "nomeOriginal": "SpongeBob SquarePants",
+      "tipo": "FRANQUIA", "origem": "TV", "categoria": "ANIMACAO",
+      "estudio": "Nickelodeon Movies e Paramount", "generos": ["Animação", "Comédia"],
+      "descricao": "Os filmes do desenho de Stephen Hillenburg sobre a esponja da Fenda do Biquíni.",
+      "colecoes": [275402]
+    },
+    {
+      "slug": "dragon-ball", "nome": "Dragon Ball", "nomeOriginal": "Dragon Ball",
+      "tipo": "FRANQUIA", "origem": "MANGA_ANIME", "categoria": "ANIMACAO",
+      "estudio": "Toei Animation", "generos": ["Animação", "Ação", "Aventura"],
+      "descricao": "Os filmes do anime baseado no mangá de Akira Toriyama, de Dragon Ball a Dragon Ball Z e Dragon Ball Super.",
+      "colecoes": [425164], "filmes": [39148, 503314, 610150]
+    },
+    {
+      "slug": "detona-ralph", "nome": "Detona Ralph", "nomeOriginal": "Wreck-It Ralph",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "ANIMACAO",
+      "estudio": "Walt Disney Animation Studios", "generos": ["Animação", "Comédia", "Aventura"],
+      "descricao": "O vilão de videogame que quer ser herói, e a amiga Vanellope.",
+      "colecoes": [404825]
+    },
+    {
+      "slug": "alvin-e-os-esquilos", "nome": "Alvin e os Esquilos", "nomeOriginal": "Alvin and the Chipmunks",
+      "tipo": "FRANQUIA", "origem": "OUTRA", "categoria": "ANIMACAO",
+      "estudio": "20th Century Fox", "generos": ["Comédia", "Família", "Musical"],
+      "descricao": "Os esquilos cantores criados por Ross Bagdasarian em 1958, em filmes com atores e animação.",
+      "colecoes": [167613]
+    },
+    {
+      "slug": "a-turma-do-charlie-brown", "nome": "A Turma do Charlie Brown", "nomeOriginal": "Peanuts",
+      "tipo": "FRANQUIA", "origem": "QUADRINHOS", "categoria": "ANIMACAO",
+      "estudio": "Cinema Center Films, Paramount e Blue Sky Studios", "generos": ["Animação", "Comédia", "Família"],
+      "descricao": "Os longas para o cinema das tirinhas de Charles Schulz, com Charlie Brown e Snoopy.",
+      "id": 9000000007, "filmes": [15374, 15242, 31718, 31112, 227973]
+    },
+
+    {
+      "slug": "halloween", "nome": "Halloween", "nomeOriginal": "Halloween",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "TERROR",
+      "estudio": "Compass International, Dimension e Blumhouse", "generos": ["Terror", "Slasher"],
+      "descricao": "Michael Myers em Haddonfield desde o clássico de John Carpenter (1978), com a refilmagem de Rob Zombie e a trilogia iniciada em 2018.",
+      "colecoes": [91361, 126209]
+    },
+    {
+      "slug": "sexta-feira-13", "nome": "Sexta-Feira 13", "nomeOriginal": "Friday the 13th",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "TERROR",
+      "estudio": "Paramount e New Line Cinema", "generos": ["Terror", "Slasher"],
+      "descricao": "Jason Voorhees e o acampamento Crystal Lake, de 1980 à refilmagem de 2009, com o encontro com Freddy Krueger.",
+      "colecoes": [9735], "filmes": [13207],
+      "relacoes": [{ "tipo": "CROSSOVER", "alvo": "a-hora-do-pesadelo" }]
+    },
+    {
+      "slug": "a-hora-do-pesadelo", "nome": "A Hora do Pesadelo", "nomeOriginal": "A Nightmare on Elm Street",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "TERROR",
+      "estudio": "New Line Cinema", "generos": ["Terror", "Slasher"],
+      "descricao": "Freddy Krueger, o assassino que ataca nos sonhos, criado por Wes Craven em 1984.",
+      "colecoes": [8581], "filmes": [6466, 23437]
+    },
+    {
+      "slug": "panico", "nome": "Pânico", "nomeOriginal": "Scream",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "TERROR",
+      "estudio": "Dimension Films e Paramount", "generos": ["Terror", "Slasher", "Mistério"],
+      "descricao": "Ghostface e as regras dos filmes de terror, criada por Wes Craven e Kevin Williamson em 1996.",
+      "colecoes": [2602]
+    },
+    {
+      "slug": "o-massacre-da-serra-eletrica", "nome": "O Massacre da Serra Elétrica", "nomeOriginal": "The Texas Chain Saw Massacre",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "TERROR",
+      "estudio": "Bryanston, New Line Cinema e Lionsgate", "generos": ["Terror", "Slasher"],
+      "descricao": "Leatherface e a família de canibais do Texas, desde o filme de Tobe Hooper (1974), com as refilmagens de 2003 e 2006.",
+      "colecoes": [111751, 425175]
+    },
+    {
+      "slug": "invocacao-do-mal", "nome": "Invocação do Mal", "nomeOriginal": "The Conjuring",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "TERROR",
+      "estudio": "New Line Cinema", "generos": ["Terror", "Sobrenatural"],
+      "descricao": "Os casos dos investigadores paranormais Ed e Lorraine Warren, iniciados por James Wan em 2013.",
+      "colecoes": [313086]
+    },
+    {
+      "slug": "annabelle", "nome": "Annabelle", "nomeOriginal": "Annabelle",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "TERROR",
+      "estudio": "New Line Cinema", "generos": ["Terror", "Sobrenatural"],
+      "descricao": "A boneca amaldiçoada apresentada em Invocação do Mal, em filmes próprios.",
+      "colecoes": [402074],
+      "relacoes": [{ "tipo": "DERIVADA_DE", "alvo": "invocacao-do-mal" }]
+    },
+    {
+      "slug": "a-morte-do-demonio", "nome": "A Morte do Demônio", "nomeOriginal": "Evil Dead",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "TERROR",
+      "estudio": "Renaissance Pictures e Ghost House Pictures", "generos": ["Terror", "Comédia"],
+      "descricao": "O Necronomicon e os demônios de Sam Raimi: a trilogia com Bruce Campbell como Ash e os filmes iniciados em 2013.",
+      "colecoes": [1960, 1826734]
+    },
+    {
+      "slug": "premonicao", "nome": "Premonição", "nomeOriginal": "Final Destination",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "TERROR",
+      "estudio": "New Line Cinema", "generos": ["Terror", "Suspense"],
+      "descricao": "Sobreviventes de tragédias perseguidos pela própria morte, que não aceita ser enganada.",
+      "colecoes": [8864]
+    },
+    {
+      "slug": "jogos-mortais", "nome": "Jogos Mortais", "nomeOriginal": "Saw",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "TERROR",
+      "estudio": "Lionsgate e Twisted Pictures", "generos": ["Terror", "Suspense"],
+      "descricao": "Os jogos mortais de Jigsaw, iniciados por James Wan e Leigh Whannell em 2004.",
+      "colecoes": [656]
+    },
+
+    {
+      "slug": "o-poderoso-chefao", "nome": "O Poderoso Chefão", "nomeOriginal": "The Godfather",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "DRAMA_COMEDIA",
+      "estudio": "Paramount Pictures", "generos": ["Drama", "Policial"],
+      "descricao": "A família Corleone na trilogia de Francis Ford Coppola, baseada no livro de Mario Puzo.",
+      "colecoes": [230]
+    },
+    {
+      "slug": "o-diario-de-bridget-jones", "nome": "O Diário de Bridget Jones", "nomeOriginal": "Bridget Jones",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "DRAMA_COMEDIA",
+      "estudio": "Working Title e Universal", "generos": ["Comédia", "Romance"],
+      "descricao": "Renée Zellweger como Bridget Jones, dos livros de Helen Fielding.",
+      "colecoes": [8936]
+    },
+    {
+      "slug": "american-pie", "nome": "American Pie", "nomeOriginal": "American Pie",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "DRAMA_COMEDIA",
+      "estudio": "Universal Pictures", "generos": ["Comédia"],
+      "descricao": "Os amigos de East Great Falls, do fim da escola ao reencontro, nos quatro filmes lançados nos cinemas.",
+      "colecoes": [2806]
+    },
+    {
+      "slug": "todo-mundo-em-panico", "nome": "Todo Mundo em Pânico", "nomeOriginal": "Scary Movie",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "DRAMA_COMEDIA",
+      "estudio": "Dimension Films", "generos": ["Comédia", "Paródia"],
+      "descricao": "As paródias de filmes de terror e da cultura pop iniciadas pelos irmãos Wayans em 2000.",
+      "colecoes": [4246]
+    },
+    {
+      "slug": "entrando-numa-fria", "nome": "Entrando Numa Fria", "nomeOriginal": "Meet the Parents",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "DRAMA_COMEDIA",
+      "estudio": "Universal Pictures e DreamWorks", "generos": ["Comédia"],
+      "descricao": "Ben Stiller tentando agradar o sogro desconfiado vivido por Robert De Niro.",
+      "colecoes": [51509]
+    },
+    {
+      "slug": "uma-noite-no-museu", "nome": "Uma Noite no Museu", "nomeOriginal": "Night at the Museum",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "DRAMA_COMEDIA",
+      "estudio": "20th Century Fox", "generos": ["Comédia", "Fantasia", "Aventura"],
+      "descricao": "Ben Stiller como o vigia noturno de um museu onde as peças ganham vida.",
+      "colecoes": [85943]
+    },
+    {
+      "slug": "a-pantera-cor-de-rosa", "nome": "A Pantera Cor-de-Rosa", "nomeOriginal": "The Pink Panther",
+      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "DRAMA_COMEDIA",
+      "estudio": "United Artists e MGM", "generos": ["Comédia", "Policial"],
+      "descricao": "O desastrado inspetor Clouseau, de Peter Sellers nos filmes de Blake Edwards a Steve Martin nas versões de 2006 e 2009.",
+      "colecoes": [937, 130440]
+    },
+    {
+      "slug": "diario-de-um-banana", "nome": "Diário de um Banana", "nomeOriginal": "Diary of a Wimpy Kid",
+      "tipo": "FRANQUIA", "origem": "LIVRO", "categoria": "DRAMA_COMEDIA",
+      "estudio": "20th Century Fox e Disney", "generos": ["Comédia", "Família"],
+      "descricao": "Greg Heffley e os livros de Jeff Kinney: os filmes com atores e as animações da Disney.",
+      "colecoes": [86110, 897238]
+    }
+  ]
+}

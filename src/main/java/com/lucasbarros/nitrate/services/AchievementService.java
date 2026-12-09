@@ -292,11 +292,20 @@ public class AchievementService {
     }
 
     private void conferir(User user, Long movieId) {
+        // a franquia do filme e as que a contêm no catálogo (Homem de Ferro → MCU)
+        List<Franchise> franquias;
         try {
-            Optional<Franchise> franquia = franchiseService.doFilme(movieId);
-            if (franquia.isPresent()) progressoNaFranquia(user, franquia.get());
+            franquias = franchiseService.todasDoFilme(movieId);
         } catch (Exception e) {
-            log.warn("Falha ao conferir a franquia do filme {}: {}", movieId, e.getMessage());
+            log.warn("Falha ao buscar as franquias do filme {}: {}", movieId, e.getMessage());
+            franquias = List.of();
+        }
+        for (Franchise franquia : franquias) {
+            try {
+                progressoNaFranquia(user, franquia);
+            } catch (Exception e) {
+                log.warn("Falha ao conferir a franquia {} do filme {}: {}", franquia.getSlug(), movieId, e.getMessage());
+            }
         }
         try {
             MovieCreditsDTO creditos = movieService.creditos(movieId);

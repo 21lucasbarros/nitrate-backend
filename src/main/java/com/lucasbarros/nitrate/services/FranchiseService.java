@@ -1,5 +1,7 @@
 package com.lucasbarros.nitrate.services;
 
+import com.lucasbarros.nitrate.config.SegundoPlano;
+import com.lucasbarros.nitrate.dto.FranchiseCatalogItemDTO;
 import com.lucasbarros.nitrate.dto.FranchiseDTO;
 import com.lucasbarros.nitrate.dto.FranchiseSummaryDTO;
 import com.lucasbarros.nitrate.entities.Franchise;
@@ -10,6 +12,7 @@ import com.lucasbarros.nitrate.repositories.MovieRepository;
 import com.lucasbarros.nitrate.repositories.ReviewRepository;
 import com.lucasbarros.nitrate.repositories.SeriesRepository;
 import com.lucasbarros.nitrate.repositories.SeriesReviewRepository;
+import com.lucasbarros.nitrate.services.CatalogoDeFranquias.Entrada;
 import com.lucasbarros.nitrate.services.exceptions.ResourceNotFoundException;
 import com.lucasbarros.nitrate.tmdb.TmdbClient;
 import com.lucasbarros.nitrate.tmdb.dto.TmdbCastMemberDTO;
@@ -24,7 +27,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.text.Normalizer;
 import java.time.Duration;
@@ -34,12 +38,15 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 import java.util.regex.Pattern;
 
 /**
- * Franquias (as coleções do TMDB: "Toy Story: Coleção"). No banco fica só o nome, o endereço e o
- * id da coleção; os filmes vêm do TMDB, com todos os da saga, inclusive os que ainda não estão no
- * Nitrate e os anunciados. Na subida, preenche o endereço das franquias que ainda não têm.
+ * Franquias. Toda coleção do TMDB de um filme importado vira uma linha (nome, endereço e id da
+ * coleção); os filmes vêm do TMDB, com todos os da saga, inclusive os que ainda não estão no Nitrate
+ * e os anunciados. As conhecidas estão no catálogo (CatalogoDeFranquias), que diz de onde vêm os
+ * filmes (coleções, avulsos e as franquias que são parte dela), a ficha e as relações; só elas
+ * aparecem na busca e no catálogo. As outras continuam com a página, pelo endereço.
  */
 @Service
 public class FranchiseService implements ApplicationRunner {
@@ -59,6 +66,8 @@ public class FranchiseService implements ApplicationRunner {
     private static final Pattern SUFIXO_COLECAO = Pattern.compile(
             "\\s*(?:[:\\-–(]\\s*)?\\b(?:Cole[cç][aã]o|Collection)\\)?\\s*$", Pattern.CASE_INSENSITIVE);
 
+    private static final CatalogoDeFranquias CATALOGO = CatalogoDeFranquias.padrao();
+
     @Autowired private FranchiseRepository franchiseRepository;
     @Autowired private MovieRepository movieRepository;
     @Autowired private ReviewRepository reviewRepository;
@@ -66,6 +75,8 @@ public class FranchiseService implements ApplicationRunner {
     @Autowired private SeriesRepository seriesRepository;
     @Autowired private SeriesReviewRepository seriesReviewRepository;
     @Autowired private PersonSlugService personSlugService;
+    @Autowired private SegundoPlano segundoPlano;
+    @Autowired private PlatformTransactionManager transactionManager;
 
     /** a saga com os filmes como a página mostra (e como a conquista conta) */
     public record Saga(Franchise franquia, TmdbCollectionDetailDTO colecao, List<TmdbCollectionDetailDTO.Part> filmes) {
@@ -87,7 +98,10 @@ public class FranchiseService implements ApplicationRunner {
             return ids;
         }
 
-        public String nome() { return nomeDeExibicao(franquia.getName()); }
+        /** o nome do catálogo ou, nas outras, o da coleção sem o "Coleção" */
+        public String nome() {
+            return nomeDeExibicao(colecao.getName() != null ? colecao.getName() : franquia.getName());
+        }
     }
 
     // filmes que o TMDB põe na coleção mas não são da série oficial: aparecem na página, marcados,
@@ -98,109 +112,44 @@ public class FranchiseService implements ApplicationRunner {
         return FORA_DA_SERIE.contains(tmdbId);
     }
 
-    /**
-     * Sagas que o TMDB divide em mais de uma coleção: a principal soma os filmes das outras (na página,
-     * no progresso e na relíquia, que continua sendo a da principal), e as franquias das outras viram
-     * endereços dela. 8091 Alien ← 135416 Prometheus e 1434946 Alien: Romulus; 399 Predador ← 115762
-     * Alien vs. Predador
-     */
-    private static final Map<Long, List<Long>> COLECOES_JUNTAS = Map.of(
-            8091L, List.of(135416L, 1434946L),
-            399L, List.of(115762L));
-
-    /** a coleção principal de uma que foi juntada a outra (Prometheus → Alien); nulo se não foi */
-    public static Long colecaoPrincipal(Long colecao) {
-        if (colecao == null) return null;
-        for (Map.Entry<Long, List<Long>> juntas : COLECOES_JUNTAS.entrySet()) {
-            if (juntas.getValue().contains(colecao)) return juntas.getKey();
-        }
-        return null;
-    }
-
-    /**
-     * Filmes que o TMDB deixa fora de qualquer coleção, mas são da saga: entram nela como os das
-     * coleções juntadas (e contam na relíquia). 10 Star Wars ← 330459 Rogue One e 348350 Han Solo
-     */
-    private static final Map<Long, List<Long>> FILMES_JUNTOS = Map.of(10L, List.of(330459L, 348350L));
-
-    /** a coleção de um filme avulso juntado a uma saga (Rogue One → Star Wars); nulo se não foi */
-    public static Long colecaoDoFilmeAvulso(Long tmdbId) {
-        if (tmdbId == null) return null;
-        for (Map.Entry<Long, List<Long>> juntos : FILMES_JUNTOS.entrySet()) {
-            if (juntos.getValue().contains(tmdbId)) return juntos.getKey();
-        }
-        return null;
-    }
-
-    private record AvulsoEmCache(TmdbCollectionDetailDTO.Part filme, Instant em) {}
-    private final Map<Long, AvulsoEmCache> cacheAvulso = new ConcurrentHashMap<>();
-
-    // o filme avulso como se fosse da coleção: os mesmos campos que a página usa
-    private TmdbCollectionDetailDTO.Part filmeAvulso(Long tmdbId) {
-        AvulsoEmCache emCache = cacheAvulso.get(tmdbId);
-        if (emCache != null && emCache.em().plus(VALIDADE_COLECAO).isAfter(Instant.now())) return emCache.filme();
-        TmdbMovieDetailDTO detalhe = tmdbClient.buscarDetalhes(tmdbId);
-        if (detalhe == null || detalhe.getId() == null) throw new ResourceNotFoundException("Filme não encontrado no TMDB. Id: " + tmdbId);
-        TmdbCollectionDetailDTO.Part filme = new TmdbCollectionDetailDTO.Part();
-        filme.setId(detalhe.getId());
-        filme.setTitle(detalhe.getTitle());
-        filme.setAdult(detalhe.isAdult());
-        filme.setReleaseDate(detalhe.getReleaseDate());
-        filme.setPosterPath(detalhe.getPosterPath());
-        filme.setBackdropPath(detalhe.getBackdropPath());
-        filme.setVoteAverage(detalhe.getVoteAverage());
-        filme.setVoteCount(detalhe.getVoteCount());
-        CacheLimitado.guardar(cacheAvulso, tmdbId, new AvulsoEmCache(filme, Instant.now()));
-        return filme;
-    }
-
-    /**
-     * Franquias montadas à mão, porque o TMDB não tem a coleção: o MCU (que ele separa em dezenas de
-     * sub-coleções) e o DCU do James Gunn. Os filmes e as séries são listados aqui; a ordem da
-     * história fica em CRONOLOGIA, como nas coleções. Os ids são sintéticos, fora da faixa do TMDB,
-     * e ficam na coluna da coleção para a relíquia e os endereços funcionarem igual.
-     */
-    private record Montada(String nome, String slug, String sinopse, List<Long> filmes, List<Long> series) {}
-
+    // os ids sintéticos das franquias montadas que têm ordem da história (ver o catálogo)
     private static final long MCU = 9_000_000_001L;
     private static final long DCU = 9_000_000_002L;
 
-    private static final Map<Long, Montada> MONTADAS = Map.of(
-            MCU, new Montada("Universo Cinematográfico Marvel", "mcu",
-                    "Os filmes e as séries do Marvel Studios, da Saga do Infinito à do Multiverso.",
-                    List.of(1726L, 1724L, 10138L, 10195L, 1771L, 24428L, 68721L, 76338L, 100402L, 118340L,
-                            99861L, 102899L, 271110L, 284052L, 283995L, 315635L, 284053L, 284054L, 299536L,
-                            363088L, 299537L, 299534L, 429617L, 497698L, 566525L, 524434L, 634649L, 453395L,
-                            616037L, 505642L, 640146L, 447365L, 609681L, 533535L, 822119L, 986056L, 617126L,
-                            1003596L, 1003598L, 969681L),
-                    List.of(85271L, 88396L, 84958L, 91363L, 88329L, 92749L, 92782L, 92783L, 114472L, 122226L,
-                            138501L, 202555L, 114471L, 138503L, 138505L, 213375L)),
-            DCU, new Montada("Universo DC (DCU)", "dcu",
-                    "O universo de James Gunn e Peter Safran, a partir de Comando das Criaturas.",
-                    List.of(1061474L, 1081003L, 1400940L, 1523140L),
-                    List.of(219543L, 110492L, 95350L)));
-
-    // coleções do TMDB que a franquia montada já engloba: "Superman (DCU)" vira o DCU
-    private static final Map<Long, Long> COLECOES_EM_MONTADAS = Map.of(1540907L, DCU);
-
-    /** a franquia montada de uma coleção que ela já engloba (Superman (DCU) → DCU); nulo se não */
-    public static Long montadaDaColecao(Long colecao) {
-        return colecao == null ? null : COLECOES_EM_MONTADAS.get(colecao);
+    /**
+     * A coleção principal de uma que o catálogo juntou a outra (Prometheus → Alien, Superman (DCU) →
+     * DCU); nulo se ela é a principal ou não está no catálogo.
+     */
+    public static Long colecaoPrincipal(Long colecao) {
+        Long principal = CATALOGO.porColecao(colecao).map(Entrada::principal).orElse(null);
+        return principal == null || principal.equals(colecao) ? null : principal;
     }
 
-    /** a franquia montada de um filme; nulo se ele não é de nenhuma */
-    public static Long montadaDoFilme(Long tmdbId) {
-        if (tmdbId == null) return null;
-        for (Map.Entry<Long, Montada> montada : MONTADAS.entrySet()) {
-            if (montada.getValue().filmes().contains(tmdbId)) return montada.getKey();
-        }
-        return null;
+    /**
+     * A franquia do catálogo de um filme, pela chave da linha: a da coleção dele, se ela está no
+     * catálogo (Homem de Ferro, e não o MCU); senão, a mais específica que lista o filme como avulso
+     * (Rogue One → Star Wars, Doutor Estranho → MCU). Nulo se nenhuma.
+     */
+    public static Long franquiaNoCatalogo(Long colecao, Long tmdbId) {
+        Optional<Entrada> pelaColecao = CATALOGO.porColecao(colecao);
+        if (pelaColecao.isPresent()) return pelaColecao.get().principal();
+        List<Entrada> avulso = CATALOGO.comFilmeAvulso(tmdbId);
+        return avulso.isEmpty() ? null : avulso.getFirst().principal();
+    }
+
+    /** a entrada do catálogo desta linha, se ela é uma franquia conhecida */
+    public Optional<Entrada> doCatalogo(Franchise franquia) {
+        return CATALOGO.porPrincipal(franquia.getTmdbCollectionId());
+    }
+
+    /** se a franquia é do catálogo: só essas aparecem na busca */
+    public boolean catalogada(Franchise franquia) {
+        return doCatalogo(franquia).isPresent();
     }
 
     /** a franquia que responde por esta: a da coleção principal, se esta foi juntada a ela */
     public Franchise principal(Franchise franquia) {
         Long principal = colecaoPrincipal(franquia.getTmdbCollectionId());
-        if (principal == null) principal = montadaDaColecao(franquia.getTmdbCollectionId());
         if (principal == null) return franquia;
         return franchiseRepository.findFirstByTmdbCollectionId(principal).orElse(franquia);
     }
@@ -212,7 +161,7 @@ public class FranchiseService implements ApplicationRunner {
     private static NaHistoria serie(long tmdbId) { return new NaHistoria(true, tmdbId); }
 
     /**
-     * A ordem da história, pela coleção principal, quando ela é outra que a de lançamento. Entram os
+     * A ordem da história, pela chave da franquia, quando ela é outra que a de lançamento. Entram os
      * filmes e as séries que contam a história principal; os que ficam de fora (antologias, Legends,
      * especiais) a página mostra à parte.
      */
@@ -254,6 +203,7 @@ public class FranchiseService implements ApplicationRunner {
 
     /** a ordem da história dos títulos que estão na página; vazia se a franquia não tem uma */
     static List<NaHistoria> cronologia(Long colecao, Set<Long> filmes, Set<Long> series) {
+        if (colecao == null) return List.of();
         return CRONOLOGIA.getOrDefault(colecao, List.of()).stream()
                 .filter(t -> (t.serie() ? series : filmes).contains(t.tmdbId()))
                 .toList();
@@ -271,8 +221,10 @@ public class FranchiseService implements ApplicationRunner {
      * vez em paralelo na primeira visita e guardados. Vazio se a franquia não tem eras.
      */
     public List<Eras.Era> eras(Saga saga) {
-        // no MCU e no DCU o protagonista muda de ator a cada fase: não há eras
-        if (MONTADAS.containsKey(saga.colecao().getId())) return List.of();
+        // num universo o protagonista muda a cada filme: não há eras
+        if (CATALOGO.porPrincipal(saga.colecao().getId()).map(e -> e.tipo() == CatalogoDeFranquias.Tipo.UNIVERSO).orElse(false)) {
+            return List.of();
+        }
         List<Long> ordem = new ArrayList<>(saga.tmdbIds());
         Map<Long, List<Eras.Ator>> elencos = new ConcurrentHashMap<>();
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -323,59 +275,177 @@ public class FranchiseService implements ApplicationRunner {
 
     /**
      * Na subida: preenche o endereço das franquias que ainda não têm, tudo de uma vez (como os slugs
-     * dos filmes), e passa os filmes das coleções juntadas (e os avulsos) para a franquia principal.
+     * dos filmes), e manda para o segundo plano o acerto com o catálogo, que consulta o TMDB.
      */
     @Override
-    @Transactional
     public void run(ApplicationArguments args) {
-        juntarColecoes();
-        montarFranquias();
-        List<Franchise> semSlug = franchiseRepository.findBySlugIsNull();
-        if (semSlug.isEmpty()) return;
-        Set<String> usados = new HashSet<>(franchiseRepository.findAllSlugs());
-        for (Franchise franquia : semSlug) {
-            String slug = MovieSlugService.livre(base(franquia), usados::contains);
-            usados.add(slug);
-            franquia.setSlug(slug);
+        new TransactionTemplate(transactionManager).executeWithoutResult(s -> {
+            List<Franchise> semSlug = franchiseRepository.findBySlugIsNull();
+            if (semSlug.isEmpty()) return;
+            Set<String> usados = new HashSet<>(franchiseRepository.findAllSlugs());
+            for (Franchise franquia : semSlug) {
+                String slug = MovieSlugService.livre(base(franquia), usados::contains);
+                usados.add(slug);
+                franquia.setSlug(slug);
+            }
+            franchiseRepository.saveAll(semSlug);
+            log.info("slug gerado para {} franquia(s)", semSlug.size());
+        });
+        segundoPlano.enviar(this::sincronizarCatalogo, "catálogo de franquias");
+    }
+
+    /**
+     * Acerta o banco com o catálogo: descobre a coleção das franquias antigas (que só tinham o nome),
+     * garante a linha de cada franquia do catálogo com o nome e o endereço dele, e põe cada filme do
+     * banco na franquia certa (ver franquiaNoCatalogo). No fim, monta a lista do catálogo.
+     */
+    void sincronizarCatalogo() {
+        try {
+            resolverAntigas();
+            TransactionTemplate transacao = new TransactionTemplate(transactionManager);
+            transacao.executeWithoutResult(s -> garantirLinhas());
+            Map<Long, Long> destinos = destinosDosFilmes();
+            transacao.executeWithoutResult(s -> colocarFilmes(destinos));
+            catalogo();
+            log.info("catálogo de franquias sincronizado: {} franquias", CATALOGO.todas().size());
+        } catch (Exception e) {
+            log.error("Falha ao sincronizar o catálogo de franquias", e);
         }
-        franchiseRepository.saveAll(semSlug);
-        log.info("slug gerado para {} franquia(s)", semSlug.size());
     }
 
-    // a franquia das juntadas fica no banco (o endereço antigo redireciona), só sem filmes
-    private void juntarColecoes() {
-        COLECOES_JUNTAS.forEach((principal, outras) -> {
-            Optional<Franchise> destino = franchiseRepository.findFirstByTmdbCollectionId(principal);
-            List<Franchise> origens = franchiseRepository.findByTmdbCollectionIdIn(outras);
-            if (destino.isEmpty() || origens.isEmpty()) return;
-            int movidos = movieRepository.mudarDeFranquia(origens, destino.get());
-            if (movidos > 0) log.info("{} filme(s) passados para a franquia {}", movidos, destino.get().getSlug());
-        });
-        FILMES_JUNTOS.forEach((colecao, filmes) -> franchiseRepository.findFirstByTmdbCollectionId(colecao).ifPresent(destino -> {
-            int movidos = movieRepository.colocarNaFranquia(filmes, destino);
-            if (movidos > 0) log.info("{} filme(s) avulsos colocados na franquia {}", movidos, destino.getSlug());
-        }));
+    // as franquias de antes do id da coleção: uma consulta ao TMDB por franquia, uma vez só
+    private void resolverAntigas() {
+        List<Franchise> antigas = franchiseRepository.findByTmdbCollectionIdIsNull();
+        if (antigas.isEmpty()) return;
+        Semaphore vagas = new Semaphore(8);
+        int[] resolvidas = {0};
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (Franchise franquia : antigas) executor.submit(() -> {
+                try {
+                    vagas.acquire();
+                    idDaColecao(franquia);
+                    synchronized (resolvidas) { resolvidas[0]++; }
+                } catch (Exception e) {
+                    // sem filmes ou sem coleção no TMDB: fica como está
+                } finally {
+                    vagas.release();
+                }
+            });
+        }
+        log.info("coleção descoberta para {} de {} franquia(s) antiga(s)", resolvidas[0], antigas.size());
     }
 
-    // as franquias montadas (MCU, DCU): cria a linha com o endereço fixo, se ainda não existe, e leva
-    // para ela os filmes que já estão no banco, mesmo os que ficaram na sub-coleção do TMDB
-    private void montarFranquias() {
-        MONTADAS.forEach((colecao, montada) -> {
-            // a linha pode já existir pelo endereço/nome, de antes da franquia ser montada
-            Franchise franquia = franchiseRepository.findFirstByTmdbCollectionId(colecao)
-                    .or(() -> franchiseRepository.findByName(montada.nome()).filter(f -> f.getTmdbCollectionId() == null))
-                    .orElseGet(() -> franchiseRepository.save(new Franchise(montada.nome())));
-            if (!colecao.equals(franquia.getTmdbCollectionId())) {
-                franquia.setTmdbCollectionId(colecao);
-                franchiseRepository.save(franquia);
+    /**
+     * Uma linha para cada franquia do catálogo: a da chave dela; senão, a de uma das coleções juntadas
+     * (que passa a ser a principal); senão, uma nova. O endereço e o nome passam a ser os do catálogo:
+     * quem já tinha o endereço e não é do catálogo ganha outro.
+     */
+    private void garantirLinhas() {
+        Map<String, Franchise> linhas = new LinkedHashMap<>();
+        Set<Long> usadas = new HashSet<>();
+        for (Entrada entrada : CATALOGO.todas()) {
+            Optional<Franchise> linha = franchiseRepository.findFirstByTmdbCollectionId(entrada.principal());
+            if (linha.isEmpty() && !entrada.colecoes().isEmpty()) {
+                linha = franchiseRepository.findByTmdbCollectionIdIn(entrada.colecoes()).stream().findFirst();
             }
-            if (franquia.getSlug() == null) {
-                franquia.setSlug(MovieSlugService.livre(montada.slug(), franchiseRepository::existsBySlug));
-                franchiseRepository.save(franquia);
+            Franchise franquia = linha.filter(f -> !usadas.contains(f.getId())).orElse(null);
+            if (franquia == null) {
+                String nome = franchiseRepository.findByName(entrada.nome()).isPresent() ? entrada.nome() + " (" + entrada.slug() + ")" : entrada.nome();
+                franquia = franchiseRepository.save(new Franchise(nome));
+                log.info("franquia do catálogo criada: {}", entrada.slug());
             }
-            int movidos = movieRepository.colocarNaFranquiaDeVez(montada.filmes(), franquia);
-            if (movidos > 0) log.info("{} filme(s) colocados na franquia {}", movidos, franquia.getSlug());
+            if (!entrada.principal().equals(franquia.getTmdbCollectionId())) franquia.setTmdbCollectionId(entrada.principal());
+            usadas.add(franquia.getId());
+            linhas.put(entrada.slug(), franquia);
+        }
+
+        // os endereços em duas passadas, porque um endereço pode passar de uma linha do catálogo para
+        // outra (o Homem-Aranha de Raimi deixa "homem-aranha" para a franquia toda)
+        List<Franchise> mudam = new ArrayList<>();
+        linhas.forEach((slug, franquia) -> {
+            if (!slug.equals(franquia.getSlug())) {
+                franquia.setSlug("catalogo-" + franquia.getId());
+                mudam.add(franquia);
+            }
         });
+        franchiseRepository.saveAllAndFlush(linhas.values());
+        for (Franchise franquia : mudam) {
+            String slug = linhas.entrySet().stream().filter(l -> l.getValue() == franquia).findFirst().orElseThrow().getKey();
+            franchiseRepository.findBySlug(slug).ifPresent(outra -> {
+                outra.setSlug(MovieSlugService.livre(slug + "-colecao", franchiseRepository::existsBySlug));
+                franchiseRepository.saveAndFlush(outra);
+                log.info("o endereço {} passou para o catálogo; a franquia {} ficou com {}", slug, outra.getId(), outra.getSlug());
+            });
+            franquia.setSlug(slug);
+            franchiseRepository.saveAndFlush(franquia);
+        }
+
+        for (Entrada entrada : CATALOGO.todas()) {
+            Franchise franquia = linhas.get(entrada.slug());
+            if (entrada.nome().equals(franquia.getName())) continue;
+            Optional<Franchise> outra = franchiseRepository.findByName(entrada.nome());
+            if (outra.isPresent() && !outra.get().getId().equals(franquia.getId())) {
+                log.warn("o nome {} já é de outra franquia ({}): {} fica com o nome antigo", entrada.nome(), outra.get().getSlug(), entrada.slug());
+                continue;
+            }
+            franquia.setName(entrada.nome());
+            franchiseRepository.saveAndFlush(franquia);
+        }
+    }
+
+    /**
+     * A franquia (pela chave da linha) de cada filme do catálogo: as das coleções primeiro, depois as
+     * que listam o filme como avulso, da mais específica para a mais geral (ver franquiaNoCatalogo).
+     */
+    private Map<Long, Long> destinosDosFilmes() {
+        Map<Long, Long> destinos = new HashMap<>();
+        for (Entrada entrada : CATALOGO.todas()) {
+            for (Long colecao : entrada.colecoes()) {
+                try {
+                    colecao(colecao).getParts().forEach(p -> destinos.putIfAbsent(p.getId(), entrada.principal()));
+                } catch (Exception e) {
+                    log.warn("Falha ao buscar a coleção {} da franquia {}: {}", colecao, entrada.slug(), e.getMessage());
+                }
+            }
+        }
+        for (Entrada entrada : CATALOGO.todas()) {
+            for (Long filme : entrada.filmes()) {
+                if (!destinos.containsKey(filme)) destinos.put(filme, franquiaNoCatalogo(null, filme));
+            }
+        }
+        return destinos;
+    }
+
+    /**
+     * Põe os filmes do banco na franquia certa quando estão sem franquia, numa que não é do catálogo
+     * (a coleção juntada, Doutor Estranho) ou numa que contém a certa (o Homem de Ferro estava no
+     * MCU). Os que estão noutra franquia do catálogo ficam: são de lá pela coleção.
+     */
+    private void colocarFilmes(Map<Long, Long> destinos) {
+        if (destinos.isEmpty()) return;
+        Map<Long, Franchise> linhas = new HashMap<>();
+        franchiseRepository.findByTmdbCollectionIdIn(new HashSet<>(destinos.values()))
+                .forEach(f -> linhas.putIfAbsent(f.getTmdbCollectionId(), f));
+        List<Movie> mudados = new ArrayList<>();
+        for (Movie filme : movieRepository.findByTmdbIdIn(destinos.keySet())) {
+            Franchise destino = linhas.get(destinos.get(filme.getTmdbId()));
+            // getId(), e não equals: a franquia do filme pode ser um proxy do Hibernate
+            if (destino == null || (filme.getFranchise() != null && destino.getId().equals(filme.getFranchise().getId()))) continue;
+            if (podeSair(filme.getFranchise(), destino)) {
+                filme.setFranchise(destino);
+                mudados.add(filme);
+            }
+        }
+        movieRepository.saveAll(mudados);
+        if (!mudados.isEmpty()) log.info("{} filme(s) colocados na franquia do catálogo", mudados.size());
+    }
+
+    private boolean podeSair(Franchise atual, Franchise destino) {
+        if (atual == null) return true;
+        Optional<Entrada> daAtual = CATALOGO.porPrincipal(atual.getTmdbCollectionId());
+        if (daAtual.isEmpty()) return true;
+        Optional<Entrada> doDestino = CATALOGO.porPrincipal(destino.getTmdbCollectionId());
+        return doDestino.isPresent() && CATALOGO.ancestrais(doDestino.get()).contains(daAtual.get());
     }
 
     /** pelo endereço; o de uma coleção juntada a outra responde com a franquia principal (e o endereço dela) */
@@ -385,30 +455,75 @@ public class FranchiseService implements ApplicationRunner {
     }
 
     /**
-     * A saga de uma franquia, com os filmes em ordem de lançamento (os sem data no fim). Os das
-     * coleções juntadas entram junto; a coleção (nome, pôster, relíquia) é a principal.
+     * A saga de uma franquia, com os filmes em ordem de lançamento (os sem data no fim). Nas do
+     * catálogo, os das coleções, os avulsos e os das que são parte dela; nas outras, os da coleção.
      */
     public Saga saga(Franchise franquia) {
         franquia = principal(franquia);
-        Montada montada = MONTADAS.get(franquia.getTmdbCollectionId());
-        if (montada != null) return sagaMontada(franquia, montada);
+        Optional<Entrada> entrada = doCatalogo(franquia);
+        if (entrada.isPresent()) return sagaDoCatalogo(franquia, entrada.get());
         TmdbCollectionDetailDTO colecao = colecao(idDaColecao(franquia));
-        List<TmdbCollectionDetailDTO.Part> partes = new ArrayList<>(colecao.getParts());
-        for (Long outra : COLECOES_JUNTAS.getOrDefault(colecao.getId(), List.of())) {
+        return new Saga(franquia, colecao, ordenados(colecao.getParts()));
+    }
+
+    // a "coleção" de uma franquia do catálogo: o nome e a descrição dele, o pôster da coleção principal
+    // do TMDB ou, nas montadas, o do filme mais votado
+    private Saga sagaDoCatalogo(Franchise franquia, Entrada entrada) {
+        List<TmdbCollectionDetailDTO.Part> filmes = ordenados(partes(entrada, new HashSet<>()));
+        TmdbCollectionDetailDTO colecao = new TmdbCollectionDetailDTO();
+        colecao.setId(entrada.principal());
+        colecao.setName(entrada.nome());
+        colecao.setOverview(entrada.descricao());
+        TmdbCollectionDetailDTO principal = null;
+        if (!entrada.montada()) {
             try {
-                partes.addAll(colecao(outra).getParts());
+                principal = colecao(entrada.principal());
             } catch (Exception e) {
-                // sem uma das juntadas, a saga fica com o resto
-                log.warn("Falha ao buscar a coleção {} junto com a {}: {}", outra, colecao.getId(), e.getMessage());
+                log.warn("Falha ao buscar a coleção {} da franquia {}: {}", entrada.principal(), entrada.slug(), e.getMessage());
             }
         }
-        for (Long avulso : FILMES_JUNTOS.getOrDefault(colecao.getId(), List.of())) {
-            try {
-                partes.add(filmeAvulso(avulso));
-            } catch (Exception e) {
-                log.warn("Falha ao buscar o filme {} junto com a coleção {}: {}", avulso, colecao.getId(), e.getMessage());
-            }
+        if (principal != null && principal.getPosterPath() != null) {
+            colecao.setPosterPath(principal.getPosterPath());
+            colecao.setBackdropPath(principal.getBackdropPath());
+        } else {
+            filmes.stream().filter(f -> f.getPosterPath() != null)
+                    .max(Comparator.comparingInt(TmdbCollectionDetailDTO.Part::getVoteCount))
+                    .ifPresent(f -> {
+                        colecao.setPosterPath(f.getPosterPath());
+                        colecao.setBackdropPath(f.getBackdropPath());
+                    });
         }
+        colecao.setParts(filmes);
+        return new Saga(franquia, colecao, filmes);
+    }
+
+    // os filmes de uma franquia do catálogo e das que são parte dela, em paralelo; uma coleção ou um
+    // filme que falha no TMDB fica de fora e a saga segue com o resto
+    private List<TmdbCollectionDetailDTO.Part> partes(Entrada entrada, Set<String> visitadas) {
+        if (!visitadas.add(entrada.slug())) return List.of();
+        List<TmdbCollectionDetailDTO.Part> partes = Collections.synchronizedList(new ArrayList<>());
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (Long colecao : entrada.colecoes()) executor.submit(() -> {
+                try {
+                    partes.addAll(colecao(colecao).getParts());
+                } catch (Exception e) {
+                    log.warn("Falha ao buscar a coleção {} da franquia {}: {}", colecao, entrada.slug(), e.getMessage());
+                }
+            });
+            for (Long filme : entrada.filmes()) executor.submit(() -> {
+                try {
+                    partes.add(filmeAvulso(filme));
+                } catch (Exception e) {
+                    log.warn("Falha ao buscar o filme {} da franquia {}: {}", filme, entrada.slug(), e.getMessage());
+                }
+            });
+        }
+        for (Entrada filha : CATALOGO.filhas(entrada)) partes.addAll(partes(filha, visitadas));
+        return partes;
+    }
+
+    // sem repetidos nem adultos, em ordem de lançamento (os sem data no fim)
+    private static List<TmdbCollectionDetailDTO.Part> ordenados(List<TmdbCollectionDetailDTO.Part> partes) {
         Map<Long, TmdbCollectionDetailDTO.Part> filmes = new LinkedHashMap<>();
         for (TmdbCollectionDetailDTO.Part parte : partes) {
             if (!parte.isAdult() && parte.getId() != null) filmes.putIfAbsent(parte.getId(), parte);
@@ -416,42 +531,54 @@ public class FranchiseService implements ApplicationRunner {
         List<TmdbCollectionDetailDTO.Part> ordenados = new ArrayList<>(filmes.values());
         ordenados.sort(Comparator.comparing(TmdbCollectionDetailDTO.Part::getReleaseDate,
                 Comparator.nullsLast(Comparator.naturalOrder())));
-        return new Saga(franquia, colecao, ordenados);
+        return ordenados;
     }
 
-    // a saga de uma franquia montada: os filmes vêm da lista, a "coleção" (nome, sinopse, pôster) é
-    // montada com o primeiro filme, e a ordem é a de lançamento, como nas do TMDB
-    private Saga sagaMontada(Franchise franquia, Montada montada) {
-        // as consultas correm em paralelo (o MCU tem quarenta filmes) e ficam no cache como os avulsos
-        Map<Long, TmdbCollectionDetailDTO.Part> achados = new ConcurrentHashMap<>();
-        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            for (Long tmdbId : montada.filmes()) executor.submit(() -> {
-                try {
-                    achados.put(tmdbId, filmeAvulso(tmdbId));
-                } catch (Exception e) {
-                    // sem um dos filmes, a saga fica com o resto
-                    log.warn("Falha ao buscar o filme {} da franquia {}: {}", tmdbId, montada.slug(), e.getMessage());
-                }
-            });
-        }
-        List<TmdbCollectionDetailDTO.Part> partes = new ArrayList<>(achados.values());
-        partes.sort(Comparator.comparing(TmdbCollectionDetailDTO.Part::getReleaseDate,
-                Comparator.nullsLast(Comparator.naturalOrder())));
-        TmdbCollectionDetailDTO colecao = new TmdbCollectionDetailDTO();
-        colecao.setId(franquia.getTmdbCollectionId());
-        colecao.setName(montada.nome());
-        colecao.setOverview(montada.sinopse());
-        if (!partes.isEmpty()) {
-            colecao.setPosterPath(partes.getFirst().getPosterPath());
-            colecao.setBackdropPath(partes.getFirst().getBackdropPath());
-        }
-        colecao.setParts(partes);
-        return new Saga(franquia, colecao, partes);
+    private record AvulsoEmCache(TmdbCollectionDetailDTO.Part filme, Instant em) {}
+    private final Map<Long, AvulsoEmCache> cacheAvulso = new ConcurrentHashMap<>();
+
+    // o filme avulso como se fosse da coleção: os mesmos campos que a página usa
+    private TmdbCollectionDetailDTO.Part filmeAvulso(Long tmdbId) {
+        AvulsoEmCache emCache = cacheAvulso.get(tmdbId);
+        if (emCache != null && emCache.em().plus(VALIDADE_COLECAO).isAfter(Instant.now())) return emCache.filme();
+        TmdbMovieDetailDTO detalhe = tmdbClient.buscarDetalhes(tmdbId);
+        if (detalhe == null || detalhe.getId() == null) throw new ResourceNotFoundException("Filme não encontrado no TMDB. Id: " + tmdbId);
+        TmdbCollectionDetailDTO.Part filme = new TmdbCollectionDetailDTO.Part();
+        filme.setId(detalhe.getId());
+        filme.setTitle(detalhe.getTitle());
+        filme.setAdult(detalhe.isAdult());
+        filme.setReleaseDate(detalhe.getReleaseDate());
+        filme.setPosterPath(detalhe.getPosterPath());
+        filme.setBackdropPath(detalhe.getBackdropPath());
+        filme.setVoteAverage(detalhe.getVoteAverage());
+        filme.setVoteCount(detalhe.getVoteCount());
+        CacheLimitado.guardar(cacheAvulso, tmdbId, new AvulsoEmCache(filme, Instant.now()));
+        return filme;
     }
 
-    /** a franquia de um filme do banco, se ele tiver uma (para conferir a conquista depois de um registro) */
-    public Optional<Franchise> doFilme(Long movieId) {
-        return movieRepository.findById(movieId).map(Movie::getFranchise).map(this::principal);
+    /**
+     * Todas as franquias em que o filme conta: a dele e, no catálogo, as que o listam como avulso e as
+     * que contêm essas (Homem de Ferro → MCU; Raimi → Homem-Aranha). Para conferir as conquistas.
+     */
+    public List<Franchise> todasDoFilme(Long movieId) {
+        Movie filme = movieRepository.findById(movieId).orElse(null);
+        if (filme == null) return List.of();
+        List<Franchise> franquias = new ArrayList<>();
+        Set<Entrada> entradas = new LinkedHashSet<>();
+        if (filme.getFranchise() != null) {
+            Franchise propria = principal(filme.getFranchise());
+            franquias.add(propria);
+            doCatalogo(propria).ifPresent(entradas::add);
+        }
+        entradas.addAll(CATALOGO.comFilmeAvulso(filme.getTmdbId()));
+        Set<Long> chaves = new LinkedHashSet<>();
+        for (Entrada entrada : entradas) {
+            chaves.add(entrada.principal());
+            CATALOGO.ancestrais(entrada).forEach(a -> chaves.add(a.principal()));
+        }
+        franquias.forEach(f -> chaves.remove(f.getTmdbCollectionId()));
+        if (!chaves.isEmpty()) franquias.addAll(franchiseRepository.findByTmdbCollectionIdIn(chaves));
+        return franquias;
     }
 
     /**
@@ -483,60 +610,46 @@ public class FranchiseService implements ApplicationRunner {
 
     /**
      * Séries da franquia. As coleções do TMDB só têm filmes, então elas vêm da busca de séries pelo
-     * nome da franquia: entram as que se chamam "Franquia: ..." ("Duna: A Profecia", "Alien: Earth"),
-     * fora reality, talk show, jornal e documentário. As que não levam o nome
-     * (Andor, The Mandalorian) estão em SERIES_DA_FRANQUIA. Não contam no progresso nem na conquista.
+     * nome da coleção: entram as que se chamam "Franquia: ..." ("Duna: A Profecia", "Alien: Earth"),
+     * fora reality, talk show, jornal e documentário, mais as que o catálogo lista (Andor, The
+     * Mandalorian). As montadas (MCU, DCU) ficam só com as da lista. Não contam no progresso nem na
+     * conquista.
      */
     public List<SerieDaFranquia> series(Franchise franquia) {
         franquia = principal(franquia);
         SeriesEmCache emCache = cacheSeries.get(franquia.getId());
         if (emCache != null && emCache.em().plus(VALIDADE_COLECAO).isAfter(Instant.now())) return emCache.series();
 
-        Montada montada = MONTADAS.get(franquia.getTmdbCollectionId());
-        if (montada != null) {
-            List<SerieDaFranquia> daLista = seriesMontada(montada);
-            CacheLimitado.guardar(cacheSeries, franquia.getId(), new SeriesEmCache(daLista, Instant.now()));
-            return daLista;
-        }
-
-        String nome = nomeDeExibicao(franquia.getName());
+        Entrada entrada = doCatalogo(franquia).orElse(null);
         Map<Long, SerieDaFranquia> series = new LinkedHashMap<>();
-        for (TmdbTvSummaryDTO serie : tmdbClient.pesquisarSeries(nome).getResults()) {
-            if (serie.getId() == null || serie.getPosterPath() == null || !pertenceAFranquia(serie.getName(), nome)) continue;
-            if (serie.getGenreIds().stream().anyMatch(GENEROS_FORA_DAS_SERIES::contains)) continue;
-            series.put(serie.getId(), new SerieDaFranquia(serie.getId(), serie.getName(), serie.getFirstAirDate(), serie.getPosterPath()));
-        }
-        for (Long tmdbId : SERIES_DA_FRANQUIA.getOrDefault(franquia.getSlug(), List.of())) {
-            if (series.containsKey(tmdbId)) continue;
-            try {
-                TmdbTvDetailDTO serie = tmdbClient.buscarSerieSemElenco(tmdbId);
-                if (serie != null) series.put(tmdbId, new SerieDaFranquia(tmdbId, serie.getName(), serie.getFirstAirDate(), serie.getPosterPath()));
-            } catch (Exception e) {
-                log.warn("Falha ao buscar a série {} da franquia {}: {}", tmdbId, franquia.getSlug(), e.getMessage());
+        if (entrada == null || !entrada.montada()) {
+            String nome = entrada == null ? nomeDeExibicao(franquia.getName()) : nomeDeExibicao(colecao(entrada.principal()).getName());
+            for (TmdbTvSummaryDTO serie : tmdbClient.pesquisarSeries(nome).getResults()) {
+                if (serie.getId() == null || serie.getPosterPath() == null || !pertenceAFranquia(serie.getName(), nome)) continue;
+                if (serie.getGenreIds().stream().anyMatch(GENEROS_FORA_DAS_SERIES::contains)) continue;
+                series.put(serie.getId(), new SerieDaFranquia(serie.getId(), serie.getName(), serie.getFirstAirDate(), serie.getPosterPath()));
             }
         }
+        List<Long> daLista = entrada == null ? List.of() : entrada.series();
+        Map<Long, SerieDaFranquia> achadas = new ConcurrentHashMap<>();
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (Long tmdbId : daLista) {
+                if (series.containsKey(tmdbId)) continue;
+                executor.submit(() -> {
+                    try {
+                        TmdbTvDetailDTO serie = tmdbClient.buscarSerieSemElenco(tmdbId);
+                        if (serie != null) achadas.put(tmdbId, new SerieDaFranquia(tmdbId, serie.getName(), serie.getFirstAirDate(), serie.getPosterPath()));
+                    } catch (Exception e) {
+                        log.warn("Falha ao buscar a série {} da franquia {}: {}", tmdbId, entrada.slug(), e.getMessage());
+                    }
+                });
+            }
+        }
+        series.putAll(achadas);
         List<SerieDaFranquia> ordenadas = new ArrayList<>(series.values());
         ordenadas.sort(Comparator.comparing(SerieDaFranquia::estreia, Comparator.nullsLast(Comparator.naturalOrder())));
         CacheLimitado.guardar(cacheSeries, franquia.getId(), new SeriesEmCache(List.copyOf(ordenadas), Instant.now()));
         return ordenadas;
-    }
-
-    // as séries de uma franquia montada, na ordem de estreia
-    private List<SerieDaFranquia> seriesMontada(Montada montada) {
-        Map<Long, SerieDaFranquia> achadas = new ConcurrentHashMap<>();
-        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            for (Long tmdbId : montada.series()) executor.submit(() -> {
-                try {
-                    TmdbTvDetailDTO serie = tmdbClient.buscarSerieSemElenco(tmdbId);
-                    if (serie != null) achadas.put(tmdbId, new SerieDaFranquia(tmdbId, serie.getName(), serie.getFirstAirDate(), serie.getPosterPath()));
-                } catch (Exception e) {
-                    log.warn("Falha ao buscar a série {} da franquia {}: {}", tmdbId, montada.slug(), e.getMessage());
-                }
-            });
-        }
-        List<SerieDaFranquia> series = new ArrayList<>(achadas.values());
-        series.sort(Comparator.comparing(SerieDaFranquia::estreia, Comparator.nullsLast(Comparator.naturalOrder())));
-        return List.copyOf(series);
     }
 
     public record SerieDaFranquia(Long tmdbId, String nome, String estreia, String posterPath) {
@@ -550,13 +663,6 @@ public class FranchiseService implements ApplicationRunner {
 
     // gêneros de TV do TMDB que são programas, e não séries: Talk, News, Reality e Documentary
     private static final Set<Integer> GENEROS_FORA_DAS_SERIES = Set.of(10767, 10763, 10764, 99);
-
-    // séries que não levam o nome da franquia, pelo endereço dela (ids de série do TMDB)
-    private static final Map<String, List<Long>> SERIES_DA_FRANQUIA = Map.of(
-            // Andor, The Mandalorian, Obi-Wan Kenobi, O Livro de Boba Fett, Ahsoka, The Acolyte, Skeleton Crew
-            "star-wars", List.of(83867L, 82856L, 92830L, 115036L, 114461L, 114479L, 202879L),
-            // Jurassic World: Acampamento Jurássico e Teoria do Caos
-            "jurassic-park", List.of(93741L, 237512L));
 
     /**
      * "Duna: A Profecia" é de "Duna"; "Velozes e Furiosos: Espiões do Asfalto" é de "Velozes & Furiosos".
@@ -603,36 +709,103 @@ public class FranchiseService implements ApplicationRunner {
     }
 
     /**
-     * As franquias cujo nome contém o termo ou se parece com ele, sem nota (ver Relevancia). As das
-     * coleções juntadas a outra ficam de fora: os filmes delas trazem a principal.
+     * As franquias do catálogo cujo nome (o do banco, o do catálogo ou o original) contém o termo ou
+     * se parece com ele, sem nota (ver Relevancia). As outras não aparecem na busca: toda coleção do
+     * TMDB vira franquia, até a de um filme só.
      */
     public List<Franchise> candidatas(String termo) {
         if (paraComparar(termo).length() < TERMO_MIN) return List.of();
-        return franchiseRepository.buscarPorNome(termo.trim(), CANDIDATAS).stream()
-                .filter(f -> colecaoPrincipal(f.getTmdbCollectionId()) == null)
-                .filter(f -> montadaDaColecao(f.getTmdbCollectionId()) == null)
-                .toList();
+        Map<Long, Franchise> candidatas = new LinkedHashMap<>();
+        franchiseRepository.buscarPorNome(termo.trim(), CANDIDATAS).stream()
+                .filter(this::catalogada)
+                .forEach(f -> candidatas.put(f.getId(), f));
+        // "fast and furious", "ghostbusters": o nome original só o catálogo tem
+        Set<Long> pelosNomes = new HashSet<>();
+        for (Entrada entrada : CATALOGO.todas()) {
+            if (Relevancia.pontuar(termo, entrada.nome(), entrada.nomeOriginal()) >= Relevancia.MINIMA) pelosNomes.add(entrada.principal());
+        }
+        if (!pelosNomes.isEmpty()) {
+            franchiseRepository.findByTmdbCollectionIdIn(pelosNomes).forEach(f -> candidatas.putIfAbsent(f.getId(), f));
+        }
+        return List.copyOf(candidatas.values());
     }
 
-    /** a nota pelo nome que a página mostra ("Toy Story"), sem o "Coleção" do TMDB */
+    /** a nota pelo nome que a página mostra ("Toy Story", sem o "Coleção" do TMDB) e pelo original do catálogo */
     public static double relevancia(String termo, Franchise franquia) {
-        return Relevancia.pontuar(termo, nomeDeExibicao(franquia.getName()));
+        Optional<Entrada> entrada = CATALOGO.porPrincipal(franquia.getTmdbCollectionId());
+        if (entrada.isEmpty()) return Relevancia.pontuar(termo, nomeDeExibicao(franquia.getName()));
+        return Relevancia.pontuar(termo, entrada.get().nome(), entrada.get().nomeOriginal(), nomeDeExibicao(franquia.getName()));
     }
 
     /** a franquia como aparece nos resultados: pôster da coleção, quantos filmes e de quando a quando */
     public FranchiseSummaryDTO resumo(Franchise franquia) {
         String nome = nomeDeExibicao(franquia.getName());
+        String tipo = doCatalogo(principal(franquia)).map(e -> e.tipo().name()).orElse(null);
         try {
             Saga saga = saga(franquia);
             List<Integer> anos = saga.filmes().stream().map(TmdbCollectionDetailDTO.Part::getReleaseDate)
                     .filter(Objects::nonNull).map(d -> Integer.valueOf(d.substring(0, 4))).toList();
             return new FranchiseSummaryDTO(saga.franquia().getSlug(), saga.nome(), saga.colecao().getPosterPath(),
                     saga.colecao().getBackdropPath(), saga.filmes().size(),
-                    anos.isEmpty() ? null : anos.getFirst(), anos.isEmpty() ? null : anos.getLast());
+                    anos.isEmpty() ? null : anos.getFirst(), anos.isEmpty() ? null : anos.getLast(), tipo);
         } catch (Exception e) {
             // sem a coleção, a franquia aparece só com o nome
-            return new FranchiseSummaryDTO(franquia.getSlug(), nome, null, null, null, null, null);
+            return new FranchiseSummaryDTO(franquia.getSlug(), nome, null, null, null, null, null, tipo);
         }
+    }
+
+    // a lista do catálogo é pesada de montar (todas as coleções): fica pronta por algumas horas; se
+    // alguma franquia falhou no TMDB, só por alguns minutos
+    private static final Duration VALIDADE_CATALOGO_INCOMPLETO = Duration.ofMinutes(5);
+    private record CatalogoEmCache(List<FranchiseCatalogItemDTO> itens, Instant valeAte) {}
+    private volatile CatalogoEmCache cacheCatalogo;
+
+    /** GET /franchises: as franquias do catálogo, na ordem do arquivo */
+    public synchronized List<FranchiseCatalogItemDTO> catalogo() {
+        CatalogoEmCache emCache = cacheCatalogo;
+        if (emCache != null && emCache.valeAte().isAfter(Instant.now())) return emCache.itens();
+
+        Map<Long, Franchise> linhas = new HashMap<>();
+        franchiseRepository.findByTmdbCollectionIdIn(CATALOGO.todas().stream().map(Entrada::principal).toList())
+                .forEach(f -> linhas.putIfAbsent(f.getTmdbCollectionId(), f));
+        // poucas de cada vez: cada uma já consulta o TMDB em paralelo por dentro
+        Map<String, FranchiseSummaryDTO> resumos = new ConcurrentHashMap<>();
+        Semaphore vagas = new Semaphore(6);
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (Entrada entrada : CATALOGO.todas()) {
+                Franchise franquia = linhas.get(entrada.principal());
+                if (franquia != null) executor.submit(() -> {
+                    vagas.acquireUninterruptibly();
+                    try {
+                        resumos.put(entrada.slug(), resumo(franquia));
+                    } finally {
+                        vagas.release();
+                    }
+                });
+            }
+        }
+        List<FranchiseCatalogItemDTO> itens = new ArrayList<>();
+        boolean completo = true;
+        for (Entrada entrada : CATALOGO.todas()) {
+            Franchise franquia = linhas.get(entrada.principal());
+            FranchiseSummaryDTO resumo = resumos.get(entrada.slug());
+            if (franquia == null || resumo == null) {
+                // ainda sem linha: a sincronização da subida não terminou
+                completo = false;
+                continue;
+            }
+            if (resumo.films() == null) completo = false;
+            List<String> pais = CATALOGO.vizinhas(entrada).stream()
+                    .filter(v -> v.vinculo() == CatalogoDeFranquias.Vinculo.PART_OF)
+                    .map(v -> v.franquia().slug()).toList();
+            itens.add(new FranchiseCatalogItemDTO(franquia.getSlug(), entrada.nome(), entrada.nomeOriginal(),
+                    entrada.tipo().name(), entrada.origem().name(), entrada.categoria().name(), entrada.estudio(),
+                    entrada.generos(), pais, resumo.posterPath(), resumo.backdropPath(), resumo.films(),
+                    resumo.firstYear(), resumo.lastYear()));
+        }
+        Duration validade = completo ? VALIDADE_COLECAO : VALIDADE_CATALOGO_INCOMPLETO;
+        cacheCatalogo = new CatalogoEmCache(List.copyOf(itens), Instant.now().plus(validade));
+        return cacheCatalogo.itens();
     }
 
     /** a página: os filmes da saga, com o id local dos que já estão no banco e a nota no Nitrate */
@@ -671,8 +844,34 @@ public class FranchiseService implements ApplicationRunner {
         List<FranchiseDTO.Chronology> cronologia = cronologia(colecao.getId(), tmdbIds, seriesIds).stream()
                 .map(t -> new FranchiseDTO.Chronology(t.serie() ? "SERIES" : "MOVIE", t.tmdbId()))
                 .toList();
+        Entrada entrada = doCatalogo(saga.franquia()).orElse(null);
+        FranchiseDTO.Catalog ficha = entrada == null ? null : new FranchiseDTO.Catalog(entrada.tipo().name(),
+                entrada.origem().name(), entrada.categoria().name(), entrada.nomeOriginal(), entrada.estudio(), entrada.generos());
         return new FranchiseDTO(saga.franquia().getSlug(), saga.nome(), colecao.getId(), colecao.getOverview(),
-                colecao.getPosterPath(), colecao.getBackdropPath(), filmes, series, erasDaPagina(saga), cronologia);
+                colecao.getPosterPath(), colecao.getBackdropPath(), filmes, series, erasDaPagina(saga), cronologia,
+                ficha, entrada == null ? List.of() : relacoes(entrada));
+    }
+
+    // as franquias ligadas a esta, com o pôster e os anos de cada uma (o TMDB tem cache), em paralelo
+    private List<FranchiseDTO.Relation> relacoes(Entrada entrada) {
+        List<CatalogoDeFranquias.Vizinha> vizinhas = CATALOGO.vizinhas(entrada);
+        if (vizinhas.isEmpty()) return List.of();
+        Map<Long, Franchise> linhas = new HashMap<>();
+        franchiseRepository.findByTmdbCollectionIdIn(vizinhas.stream().map(v -> v.franquia().principal()).toList())
+                .forEach(f -> linhas.putIfAbsent(f.getTmdbCollectionId(), f));
+        Map<String, FranchiseSummaryDTO> resumos = new ConcurrentHashMap<>();
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (CatalogoDeFranquias.Vizinha vizinha : vizinhas) {
+                Franchise linha = linhas.get(vizinha.franquia().principal());
+                if (linha != null) executor.submit(() -> resumos.put(vizinha.franquia().slug(), resumo(linha)));
+            }
+        }
+        List<FranchiseDTO.Relation> relacoes = new ArrayList<>();
+        for (CatalogoDeFranquias.Vizinha vizinha : vizinhas) {
+            FranchiseSummaryDTO resumo = resumos.get(vizinha.franquia().slug());
+            if (resumo != null) relacoes.add(new FranchiseDTO.Relation(vizinha.vinculo().name(), resumo));
+        }
+        return relacoes;
     }
 
     private List<FranchiseDTO.Era> erasDaPagina(Saga saga) {

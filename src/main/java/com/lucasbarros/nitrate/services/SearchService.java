@@ -333,13 +333,16 @@ public class SearchService {
         }
     }
 
-    /** o filme que bateu pelo título traz a franquia dele (só os que já estão no banco sabem a franquia) */
-    private static void franquiasDosFilmes(Achados achados, List<Achado> filmes, Map<Long, Movie> noBanco) {
+    /**
+     * O filme que bateu pelo título traz a franquia dele, se ela é do catálogo (só os que já estão no
+     * banco sabem a franquia)
+     */
+    private void franquiasDosFilmes(Achados achados, List<Achado> filmes, Map<Long, Movie> noBanco) {
         for (Achado filme : filmes) {
             if (filme.via() != null || filme.nota() < FRANQUIA_DO_FILME_MINIMA) continue;
             Movie local = noBanco.get((Long) filme.chave());
             Franchise franquia = local == null ? null : local.getFranchise();
-            if (franquia == null || franquia.getSlug() == null) continue;
+            if (franquia == null || franquia.getSlug() == null || !franchiseService.catalogada(franquia)) continue;
             achados.adicionar(Type.FRANCHISE, franquia.getId(), franquia, filme.nota() * RELACIONADO,
                     new Related("MOVIE", local.getTitle()));
         }

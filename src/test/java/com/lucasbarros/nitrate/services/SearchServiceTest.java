@@ -186,6 +186,7 @@ class SearchServiceTest {
         Movie goldfinger = filmeLocal(30L, 658L, "007 Contra Goldfinger", bond);
         when(movieService.pesquisarNoTmdb("007 contra goldfinger")).thenReturn(List.of(filmeTmdb(658L, "007 Contra Goldfinger", "Goldfinger")));
         when(movieRepository.findByTmdbIdIn(any())).thenReturn(List.of(goldfinger));
+        when(franchiseService.catalogada(bond)).thenReturn(true);
         when(franchiseService.resumo(bond)).thenReturn(resumo("james-bond", "James Bond"));
 
         GlobalSearchDTO busca = service.pesquisar("007 contra goldfinger", 6);
@@ -197,6 +198,20 @@ class SearchServiceTest {
         assertEquals("MOVIE", franquia.related().kind());
         assertEquals("007 Contra Goldfinger", franquia.related().name());
         assertTrue(franquia.relevance() < 1.0);
+    }
+
+    @Test
+    void filmeNaoTrazFranquiaDesconhecida() {
+        Franchise cueca = franquia(8L, "Capitão Cueca: Coleção", "capitao-cueca");
+        Movie filmeCueca = filmeLocal(31L, 345939L, "As Aventuras do Capitão Cueca", cueca);
+        when(movieService.pesquisarNoTmdb("as aventuras do capitao cueca"))
+                .thenReturn(List.of(filmeTmdb(345939L, "As Aventuras do Capitão Cueca", "Captain Underpants")));
+        when(movieRepository.findByTmdbIdIn(any())).thenReturn(List.of(filmeCueca));
+        when(franchiseService.catalogada(cueca)).thenReturn(false);
+
+        GlobalSearchDTO busca = service.pesquisar("as aventuras do capitao cueca", 6);
+
+        assertEquals(List.of(Type.MOVIE), tipos(busca));
     }
 
     // ---------- filmes e séries ----------
@@ -437,7 +452,7 @@ class SearchServiceTest {
     }
 
     private static FranchiseSummaryDTO resumo(String slug, String nome) {
-        return new FranchiseSummaryDTO(slug, nome, "/poster.jpg", null, 2, 1977, 1980);
+        return new FranchiseSummaryDTO(slug, nome, "/poster.jpg", null, 2, 1977, 1980, "FRANQUIA");
     }
 
     private static TmdbCollectionDetailDTO.Part parte(long id, String titulo, String data) {

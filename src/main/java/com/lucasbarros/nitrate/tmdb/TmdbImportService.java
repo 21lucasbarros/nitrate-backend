@@ -32,7 +32,7 @@ public class TmdbImportService {
     private Map<String, Director> diretoresCache = new Hashtable<>();
     private Map<String, Actor> atoresCache = new HashMap<>();
     private Map<String, Genre> generosCache = new HashMap<>();
-    private Map<String, Franchise> franquiasCache = new HashMap<>();
+    private Map<Long, Franchise> franquiasCache = new HashMap<>();
 
     private static final int MAX_ATORES_POR_FILME = 8;
 
@@ -105,19 +105,16 @@ public class TmdbImportService {
         return null;
     }
 
-    // o filme de uma franquia montada (MCU, DCU) é dela, mesmo com a sub-coleção do TMDB; o sem
-    // coleção pode ser um avulso juntado a uma saga (Rogue One → Star Wars)
+    // primeiro o catálogo: a franquia da coleção do filme, ou a que o lista como avulso (Rogue One →
+    // Star Wars, Doutor Estranho → MCU); fora dele, a franquia da coleção do TMDB
     private Franchise extrairFranquia(TmdbMovieDetailDTO detalhe) {
-        Long montada = FranchiseService.montadaDoFilme(detalhe.getId());
-        if (montada != null) {
-            Franchise franquia = franchiseRepository.findFirstByTmdbCollectionId(montada).orElse(null);
-            if (franquia != null) return franquia;
+        TmdbCollectionDTO colecao = detalhe.getBelongsToCollection();
+        Long doCatalogo = FranchiseService.franquiaNoCatalogo(colecao == null ? null : colecao.getId(), detalhe.getId());
+        if (doCatalogo != null) {
+            Optional<Franchise> franquia = franchiseRepository.findFirstByTmdbCollectionId(doCatalogo);
+            if (franquia.isPresent()) return franquia.get();
         }
-        if (detalhe.getBelongsToCollection() == null) {
-            Long colecao = FranchiseService.colecaoDoFilmeAvulso(detalhe.getId());
-            return colecao == null ? null : franchiseRepository.findFirstByTmdbCollectionId(colecao).orElse(null);
-        }
-        return obterOuCriarFranquia(detalhe.getBelongsToCollection());
+        return colecao == null ? null : obterOuCriarFranquia(colecao);
     }
 
     private Integer extrairAno(String releaseDate) {
@@ -177,20 +174,20 @@ public class TmdbImportService {
         return g;
     }
 
-    // franquia nova já sai com o id da coleção e o endereço da página; a de uma coleção juntada a
-    // outra (Alien: Romulus) é a principal, se ela já existe
+    // pelo id da coleção (o nome pode ter mudado: as do catálogo levam o nome dele); franquia nova já
+    // sai com o id da coleção e o endereço da página
     private Franchise obterOuCriarFranquia(TmdbCollectionDTO colecao) {
         String nome = colecao.getName();
-        if (franquiasCache.containsKey(nome)) return franquiasCache.get(nome);
-        Long principal = FranchiseService.colecaoPrincipal(colecao.getId());
-        Optional<Franchise> juntada = principal == null ? Optional.empty() : franchiseRepository.findFirstByTmdbCollectionId(principal);
-        Franchise f = juntada.or(() -> franchiseRepository.findByName(nome)).orElseGet(() -> {
-            Franchise nova = franchiseRepository.save(new Franchise(nome));
-            nova.setTmdbCollectionId(colecao.getId());
-            franchiseService.atribuirSlug(nova);
-            return franchiseRepository.save(nova);
-        });
-        franquiasCache.put(nome, f);
+        if (franquiasCache.containsKey(colecao.getId())) return franquiasCache.get(colecao.getId());
+        Franchise f = franchiseRepository.findFirstByTmdbCollectionId(colecao.getId())
+                .or(() -> franchiseRepository.findByName(nome))
+                .orElseGet(() -> {
+                    Franchise nova = franchiseRepository.save(new Franchise(nome));
+                    nova.setTmdbCollectionId(colecao.getId());
+                    franchiseService.atribuirSlug(nova);
+                    return franchiseRepository.save(nova);
+                });
+        franquiasCache.put(colecao.getId(), f);
         return f;
     }
 }

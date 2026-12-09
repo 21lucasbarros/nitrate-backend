@@ -1,6 +1,7 @@
 package com.lucasbarros.nitrate.services;
 
 import com.lucasbarros.nitrate.entities.Franchise;
+import com.lucasbarros.nitrate.tmdb.dto.TmdbCollectionDetailDTO;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -91,14 +92,25 @@ class FranchiseServiceTest {
     }
 
     @Test
-    void filmesDeFranquiaMontada() {
-        assertEquals(9_000_000_001L, FranchiseService.montadaDoFilme(1726L));
-        assertEquals(9_000_000_002L, FranchiseService.montadaDoFilme(1061474L));
-        assertNull(FranchiseService.montadaDoFilme(348L));
-        assertNull(FranchiseService.montadaDoFilme(null));
-        // a coleção "Superman (DCU)" é o DCU
-        assertEquals(9_000_000_002L, FranchiseService.montadaDaColecao(1540907L));
-        assertNull(FranchiseService.montadaDaColecao(8091L));
+    void colecaoJuntadaAUmaMontada() {
+        // a coleção "Superman (DCU)" é o DCU; a do Homem de Aço, a franquia Superman
+        assertEquals(9_000_000_002L, FranchiseService.colecaoPrincipal(1540907L));
+        assertEquals(9_000_000_006L, FranchiseService.colecaoPrincipal(209131L));
+    }
+
+    @Test
+    void filmeVaiParaAFranquiaMaisEspecifica() {
+        // Homem de Ferro (a coleção dele), e não o MCU, que o lista como avulso
+        assertEquals(131292L, FranchiseService.franquiaNoCatalogo(131292L, 1726L));
+        // Doutor Estranho: a coleção dele não é do catálogo, o MCU o lista
+        assertEquals(9_000_000_001L, FranchiseService.franquiaNoCatalogo(1_000_000_000L, 284052L));
+        // Godzilla vs. Kong: da coleção de Godzilla, mesmo listado em King Kong
+        assertEquals(535313L, FranchiseService.franquiaNoCatalogo(1539140L, 399566L));
+        // Superman (2025): a coleção dele foi juntada ao DCU
+        assertEquals(9_000_000_002L, FranchiseService.franquiaNoCatalogo(1540907L, 1061474L));
+        assertEquals(8091L, FranchiseService.franquiaNoCatalogo(8091L, 348L));
+        assertNull(FranchiseService.franquiaNoCatalogo(null, 348L));
+        assertNull(FranchiseService.franquiaNoCatalogo(null, null));
     }
 
     @Test
@@ -129,10 +141,10 @@ class FranchiseServiceTest {
     @Test
     void filmesAvulsosEntramNaSaga() {
         // Rogue One e Han Solo não têm coleção no TMDB: entram em Star Wars
-        assertEquals(10L, FranchiseService.colecaoDoFilmeAvulso(330459L));
-        assertEquals(10L, FranchiseService.colecaoDoFilmeAvulso(348350L));
-        assertNull(FranchiseService.colecaoDoFilmeAvulso(11L));
-        assertNull(FranchiseService.colecaoDoFilmeAvulso(null));
+        assertEquals(10L, FranchiseService.franquiaNoCatalogo(null, 330459L));
+        assertEquals(10L, FranchiseService.franquiaNoCatalogo(null, 348350L));
+        // Superman: O Retorno, na franquia Superman
+        assertEquals(9_000_000_006L, FranchiseService.franquiaNoCatalogo(null, 1452L));
     }
 
     @Test
@@ -164,6 +176,36 @@ class FranchiseServiceTest {
     @Test
     void semCronologiaFicaVazia() {
         assertEquals(List.of(), FranchiseService.cronologia(10194L, Set.of(862L, 863L), Set.of()));
+    }
+
+    @Test
+    void anunciadoEForaDaSerieNaoContamNaSaga() {
+        TmdbCollectionDetailDTO.Part anunciado = filme(3L);
+        anunciado.setReleaseDate(null);
+        // Nunca Mais Outra Vez está na coleção do 007, mas fora da série oficial
+        FranchiseService.Saga saga = saga(filme(1L), anunciado, filme(36670L));
+        assertEquals(Set.of(1L), saga.lancados());
+        assertEquals(Set.of(1L, 3L, 36670L), saga.tmdbIds());
+    }
+
+    @Test
+    void nomeDaSagaVemDoCatalogoOuDaColecao() {
+        TmdbCollectionDetailDTO colecao = new TmdbCollectionDetailDTO();
+        colecao.setName("Velozes e Furiosos");
+        assertEquals("Velozes e Furiosos", new FranchiseService.Saga(franquia(1L, "Velozes & Furiosos: Coleção"), colecao, List.of()).nome());
+        // sem nome na coleção, o da linha, sem o "Coleção"
+        assertEquals("Toy Story", new FranchiseService.Saga(franquia(2L, "Toy Story: Coleção"), new TmdbCollectionDetailDTO(), List.of()).nome());
+    }
+
+    private static TmdbCollectionDetailDTO.Part filme(long tmdbId) {
+        TmdbCollectionDetailDTO.Part filme = new TmdbCollectionDetailDTO.Part();
+        filme.setId(tmdbId);
+        filme.setReleaseDate("2020-01-01");
+        return filme;
+    }
+
+    private static FranchiseService.Saga saga(TmdbCollectionDetailDTO.Part... filmes) {
+        return new FranchiseService.Saga(franquia(1L, "Saga"), new TmdbCollectionDetailDTO(), List.of(filmes));
     }
 
     private static Franchise franquia(Long id, String nome) {

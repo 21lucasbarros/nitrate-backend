@@ -18,13 +18,16 @@ public interface FranchiseRepository extends JpaRepository<Franchise, Long> {
 
     List<Franchise> findBySlugIsNull();
 
+    // as franquias de antes do id da coleção (V4): o FranchiseService descobre a coleção na subida
+    List<Franchise> findByTmdbCollectionIdIsNull();
+
     @Query("select f.slug from Franchise f where f.slug is not null")
     List<String> findAllSlugs();
 
     // as conquistas de franquia guardam o id da coleção; daqui sai o endereço da página
     List<Franchise> findByTmdbCollectionIdIn(Collection<Long> tmdbCollectionIds);
 
-    // a franquia principal das coleções juntadas (ver FranchiseService.COLECOES_JUNTAS)
+    // pela chave: a coleção principal ou o id sintético das montadas (ver CatalogoDeFranquias)
     Optional<Franchise> findFirstByTmdbCollectionId(Long tmdbCollectionId);
 
     /**
