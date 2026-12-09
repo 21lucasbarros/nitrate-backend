@@ -14,6 +14,8 @@ import com.lucasbarros.nitrate.entities.User;
 import com.lucasbarros.nitrate.entities.UserAchievement;
 import com.lucasbarros.nitrate.repositories.NotificationRepository;
 import com.lucasbarros.nitrate.repositories.ReviewRepository;
+import com.lucasbarros.nitrate.repositories.RevokedAchievementRepository;
+import com.lucasbarros.nitrate.entities.RevokedAchievement;
 import com.lucasbarros.nitrate.repositories.SeriesReviewRepository;
 import com.lucasbarros.nitrate.repositories.UserAchievementRepository;
 import com.lucasbarros.nitrate.repositories.UserRepository;
@@ -74,6 +76,7 @@ public class AchievementService {
     @Autowired private FranchiseService franchiseService;
     @Autowired private FranchiseRepository franchiseRepository;
     @Autowired private NotificationRepository notificationRepository;
+    @Autowired private RevokedAchievementRepository revokedRepository;
 
     // conferências esperando na fila, por conta: os filmes registrados desde que a da conta foi
     // agendada. No máximo uma por conta na fila; um registro novo só soma o filme a ela
@@ -100,7 +103,7 @@ public class AchievementService {
 
         Optional<UserAchievement> conquista = achievementRepository
                 .findByUserAndTypeAndPersonTmdbId(user, tipo, tmdbId);
-        if (conquista.isEmpty() && lancados.size() >= MINIMO_FILMES && vistos == lancados.size()) {
+        if (conquista.isEmpty() && lancados.size() >= MINIMO_FILMES && vistos == lancados.size() && !revogada(user, tipo, tmdbId)) {
             conquista = Optional.of(conceder(user, filmografia.pessoa(), lancados.size(), tipo));
             // quem já tinha a conquista comum dessa pessoa fica só com a de maior fã
             if (UserAchievement.MAIOR_FAN.equals(tipo)) {
@@ -130,7 +133,8 @@ public class AchievementService {
         Long colecao = saga.colecao().getId();
         Optional<UserAchievement> conquista = achievementRepository
                 .findByUserAndTypeAndPersonTmdbId(user, UserAchievement.FRANQUIA_COMPLETA, colecao);
-        if (conquista.isEmpty() && lancados.size() >= MINIMO_FILMES_FRANQUIA && vistos == lancados.size()) {
+        if (conquista.isEmpty() && lancados.size() >= MINIMO_FILMES_FRANQUIA && vistos == lancados.size()
+                && !revogada(user, UserAchievement.FRANQUIA_COMPLETA, colecao)) {
             conquista = Optional.of(concederReliquia(user, UserAchievement.FRANQUIA_COMPLETA, saga, lancados.size()));
         }
         Optional<UserAchievement> secreta = reliquiaSecreta(user, saga, assistidos);
@@ -155,7 +159,8 @@ public class AchievementService {
         int vistos = (int) lancados.stream().filter(assistidos::contains).count();
         Optional<UserAchievement> conquista = achievementRepository
                 .findByUserAndTypeAndPersonTmdbId(user, UserAchievement.FRANQUIA_COMPLETA, parte.chave());
-        if (conquista.isEmpty() && lancados.size() >= MINIMO_FILMES_FRANQUIA && vistos == lancados.size()) {
+        if (conquista.isEmpty() && lancados.size() >= MINIMO_FILMES_FRANQUIA && vistos == lancados.size()
+                && !revogada(user, UserAchievement.FRANQUIA_COMPLETA, parte.chave())) {
             conquista = Optional.of(concederReliquia(user, UserAchievement.FRANQUIA_COMPLETA, parte.chave(),
                     parte.nome(), parte.posterPath(), lancados.size()));
         }
@@ -185,7 +190,8 @@ public class AchievementService {
                     .findByUserAndTypeAndPersonTmdbId(user, UserAchievement.ERA_COMPLETA, ator.tmdbId())
                     .filter(c -> colecao.equals(c.colecao()));
             List<Long> daEra = era.filmes().stream().filter(lancados::contains).toList();
-            if (conquista.isEmpty() && !daEra.isEmpty() && assistidos.containsAll(daEra)) {
+            if (conquista.isEmpty() && !daEra.isEmpty() && assistidos.containsAll(daEra)
+                    && !revogada(user, UserAchievement.ERA_COMPLETA, ator.tmdbId())) {
                 try {
                     conquista = Optional.of(avisar(achievementRepository.save(UserAchievement.era(user, colecao, ator.tmdbId(),
                             ator.nome(), ator.fotoPath(), daEra.size()))));
@@ -207,7 +213,7 @@ public class AchievementService {
         Optional<UserAchievement> conquista = achievementRepository
                 .findByUserAndTypeAndPersonTmdbId(user, UserAchievement.RELIQUIA_SECRETA, colecao);
         // sem nenhum filme visto não há o que conferir (e poupa a consulta dos registros)
-        if (conquista.isPresent() || assistidos.isEmpty()) return conquista;
+        if (conquista.isPresent() || assistidos.isEmpty() || revogada(user, UserAchievement.RELIQUIA_SECRETA, colecao)) return conquista;
 
         List<Long> lancados = new ArrayList<>(saga.lancados());
         List<ReliquiaSecreta.Registro> registros = new ArrayList<>();
@@ -447,6 +453,7 @@ public class AchievementService {
             User alvo = userRepository
                     .findFirstByUsernameIgnoreCase(Objects.requireNonNullElse(ref, "").trim().replaceFirst("^@", ""))
                     .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado: " + ref));
+            revokedRepository.desbloquear(user, type, alvo.getId());
             UserAchievement conquista = achievementRepository
                     .findByUserAndTypeAndPersonTmdbId(user, type, alvo.getId())
                     .orElseGet(() -> avisar(achievementRepository.save(new UserAchievement(user, type, alvo))));
@@ -455,6 +462,7 @@ public class AchievementService {
 
         PersonService.Filmografia filmografia = personService.filmografia(personService.resolver(ref));
         TmdbPersonDetailDTO pessoa = filmografia.pessoa();
+        revokedRepository.desbloquear(user, type, pessoa.getId());
         // a de maior fã substitui a conquista comum da mesma pessoa
         achievementRepository.findByUserAndTypeAndPersonTmdbId(user, UserAchievement.FILMOGRAFIA_COMPLETA, pessoa.getId())
                 .ifPresent(achievementRepository::delete);
@@ -466,12 +474,23 @@ public class AchievementService {
         return new AchievementDTO(conquista, slug);
     }
 
-    /** painel: tira a conquista de quem recebeu */
+    /**
+     * painel: tira a conquista de quem recebeu, e ela não volta sozinha na próxima conferência (quem
+     * tirou foi o admin: ver tudo de novo não basta). Conceder à mão desfaz.
+     */
     @Transactional
     public void revogar(Long id) {
         UserAchievement conquista = achievementRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Conquista não encontrada. Id: " + id));
+        if (!revogada(conquista.getUser(), conquista.getType(), conquista.getPersonTmdbId())) {
+            revokedRepository.save(new RevokedAchievement(conquista.getUser(), conquista.getType(), conquista.getPersonTmdbId()));
+        }
         achievementRepository.delete(conquista);
+    }
+
+    /** se o admin tirou esta conquista da conta: a conferência automática não concede de novo */
+    private boolean revogada(User user, String tipo, Long assunto) {
+        return revokedRepository.existsByUserAndTypeAndPersonTmdbId(user, tipo, assunto);
     }
 
     private static String tipo(String tipo) {

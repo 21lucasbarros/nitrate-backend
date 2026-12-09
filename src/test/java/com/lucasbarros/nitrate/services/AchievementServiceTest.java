@@ -4,6 +4,7 @@ import com.lucasbarros.nitrate.entities.Notification;
 import com.lucasbarros.nitrate.entities.User;
 import com.lucasbarros.nitrate.entities.UserAchievement;
 import com.lucasbarros.nitrate.repositories.NotificationRepository;
+import com.lucasbarros.nitrate.repositories.RevokedAchievementRepository;
 import com.lucasbarros.nitrate.repositories.UserAchievementRepository;
 import com.lucasbarros.nitrate.repositories.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +31,7 @@ class AchievementServiceTest {
     @Mock private UserAchievementRepository achievementRepository;
     @Mock private UserRepository userRepository;
     @Mock private NotificationRepository notificationRepository;
+    @Mock private RevokedAchievementRepository revokedRepository;
     @InjectMocks private AchievementService service;
 
     private User ana;

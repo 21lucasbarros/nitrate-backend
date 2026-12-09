@@ -5,6 +5,7 @@ import com.lucasbarros.nitrate.entities.Franchise;
 import com.lucasbarros.nitrate.entities.User;
 import com.lucasbarros.nitrate.entities.UserAchievement;
 import com.lucasbarros.nitrate.repositories.NotificationRepository;
+import com.lucasbarros.nitrate.repositories.RevokedAchievementRepository;
 import com.lucasbarros.nitrate.repositories.ReviewRepository;
 import com.lucasbarros.nitrate.repositories.UserAchievementRepository;
 import com.lucasbarros.nitrate.tmdb.dto.TmdbCollectionDetailDTO;
@@ -38,6 +39,7 @@ class AchievementPartesTest {
     @Mock private UserAchievementRepository achievementRepository;
     @Mock private ReviewRepository reviewRepository;
     @Mock private NotificationRepository notificationRepository;
+    @Mock private RevokedAchievementRepository revokedRepository;
     @Mock private FranchiseService franchiseService;
     @InjectMocks private AchievementService service;
 
@@ -103,6 +105,40 @@ class AchievementPartesTest {
         assertEquals(0, parte.watched());
         assertEquals(3, parte.total());
         assertNull(parte.achievement());
+    }
+
+    @Test
+    void reliquiaRevogadaPeloAdminNaoVoltaSozinha() {
+        List<TmdbCollectionDetailDTO.Part> homemDeFerro = List.of(filme(1726, "2008-04-30"), filme(10138, "2010-04-28"), filme(68721, "2013-04-18"));
+        saga("mcu", 9_000_000_001L, homemDeFerro, ids(homemDeFerro), List.of(
+                new FranchiseService.ParteDaSaga("homem-de-ferro", 131292L, "Homem de Ferro", "/hf.jpg", homemDeFerro)));
+        assistiu(1726L, 10138L, 68721L);
+        // o admin tirou só a do Homem de Ferro
+        when(revokedRepository.existsByUserAndTypeAndPersonTmdbId(eq(ana), eq(UserAchievement.FRANQUIA_COMPLETA), any()))
+                .thenAnswer(i -> Long.valueOf(131292L).equals(i.getArgument(2)));
+
+        FranchiseProgressDTO progresso = service.progressoNaFranquia(ana, "mcu");
+
+        // viu os três, mas o admin tirou a relíquia: o progresso continua, a relíquia não volta (a do MCU,
+        // que não foi revogada, sim)
+        assertEquals(3, progresso.parts().getFirst().watched());
+        assertNull(progresso.parts().getFirst().achievement());
+        assertEquals(9_000_000_001L, salva().getPersonTmdbId());
+    }
+
+    @Test
+    void revogarBloqueiaAConquista() {
+        UserAchievement conquista = new UserAchievement(ana, UserAchievement.ERA_COMPLETA, 11288L, "Robert Pattinson", null, 2);
+        when(achievementRepository.findById(7L)).thenReturn(java.util.Optional.of(conquista));
+
+        service.revogar(7L);
+
+        ArgumentCaptor<com.lucasbarros.nitrate.entities.RevokedAchievement> bloqueio =
+                ArgumentCaptor.forClass(com.lucasbarros.nitrate.entities.RevokedAchievement.class);
+        verify(revokedRepository).save(bloqueio.capture());
+        assertEquals(UserAchievement.ERA_COMPLETA, bloqueio.getValue().getType());
+        assertEquals(11288L, bloqueio.getValue().getPersonTmdbId());
+        verify(achievementRepository).delete(conquista);
     }
 
     private FranchiseService.Saga saga(String slug, long chave, List<TmdbCollectionDetailDTO.Part> filmes, Set<Long> nucleo,

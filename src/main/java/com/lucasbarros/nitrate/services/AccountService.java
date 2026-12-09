@@ -36,6 +36,7 @@ import com.lucasbarros.nitrate.repositories.SeriesReviewRepository;
 import com.lucasbarros.nitrate.repositories.SeriesWatchlistRepository;
 import com.lucasbarros.nitrate.repositories.UserAvatarRepository;
 import com.lucasbarros.nitrate.repositories.UserAchievementRepository;
+import com.lucasbarros.nitrate.repositories.RevokedAchievementRepository;
 import com.lucasbarros.nitrate.repositories.UserBadgeRepository;
 import com.lucasbarros.nitrate.repositories.TasteProfileRepository;
 import com.lucasbarros.nitrate.repositories.UserRepository;
@@ -80,6 +81,7 @@ public class AccountService {
     @Autowired private UserAvatarRepository userAvatarRepository;
     @Autowired private UserBadgeRepository userBadgeRepository;
     @Autowired private UserAchievementRepository userAchievementRepository;
+    @Autowired private RevokedAchievementRepository revokedAchievementRepository;
     @Autowired private TasteProfileRepository tasteProfileRepository;
     @Autowired private DismissedRecommendationRepository dismissedRecommendationRepository;
     @Autowired private ReviewRepository reviewRepository;
@@ -277,6 +279,7 @@ public class AccountService {
         followRepository.deleteAllInvolving(salvo);
         userBadgeRepository.deleteAllByUser(salvo);
         userAchievementRepository.deleteAllByUser(salvo);
+        revokedAchievementRepository.deleteAllByUser(salvo);
         // e as de outras pessoas que tinham esta conta como assunto (maior fã de @fulano)
         userAchievementRepository.deleteAllComAssunto(salvo.getId());
         tasteProfileRepository.findById(salvo.getId()).ifPresent(tasteProfileRepository::delete);
