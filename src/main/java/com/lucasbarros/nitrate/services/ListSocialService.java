@@ -39,6 +39,7 @@ public class ListSocialService {
     @Autowired private ListCommentRepository listCommentRepository;
     @Autowired private ListSaveRepository listSaveRepository;
     @Autowired private UserRepository userRepository;
+    @Autowired private BlockService blockService;
 
     // idempotente: curtir de novo não duplica
     @Transactional
@@ -91,15 +92,17 @@ public class ListSocialService {
                 .collect(Collectors.toMap(MovieList::getId, Function.identity()));
         // findAllById não garante a ordem: volta para a ordem das curtidas
         List<MovieList> listas = ids.stream().map(porId::get).filter(l -> l != null).toList();
-        return movieListService.resumos(listas, quemVe);
+        return blockService.filtrar(movieListService.resumos(listas, quemVe), quemVe, l -> l.owner().getUsername());
     }
 
     @Transactional(readOnly = true)
     public List<ListCommentDTO> comentarios(Long listId, User quemVe) {
         MovieList lista = movieListService.buscarVisivel(listId, quemVe);
-        return listCommentRepository.findByListOrderByCreatedAtAscIdAsc(lista).stream()
+        List<ListCommentDTO> comentarios = listCommentRepository.findByListOrderByCreatedAtAscIdAsc(lista).stream()
                 .map(ListCommentDTO::new)
                 .toList();
+        // os de quem está bloqueado com quem vê (para um lado ou para o outro) ficam de fora
+        return blockService.filtrar(comentarios, quemVe, c -> c.user().getUsername());
     }
 
     @Transactional
@@ -110,6 +113,7 @@ public class ListSocialService {
             throw new ValidacaoException("O comentário pode ter até " + COMENTARIO_MAX + " caracteres.");
         }
         MovieList lista = movieListService.buscarVisivel(listId, eu);
+        blockService.exigirSemBloqueio(eu, lista.getUser(), "Você não pode interagir com esta lista.");
         ListComment comentario = new ListComment(lista, userRepository.getReferenceById(eu.getId()), limpo);
         return new ListCommentDTO(listCommentRepository.save(comentario));
     }
@@ -134,6 +138,7 @@ public class ListSocialService {
         if (lista.getUser().getId().equals(eu.getId())) {
             throw new ValidacaoException("Você não pode " + acao + " a sua própria lista.");
         }
+        blockService.exigirSemBloqueio(eu, lista.getUser(), "Você não pode interagir com esta lista.");
         return lista;
     }
 }

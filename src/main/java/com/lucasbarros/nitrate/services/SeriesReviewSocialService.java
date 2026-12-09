@@ -28,6 +28,7 @@ public class SeriesReviewSocialService {
     @Autowired private SeriesReviewLikeRepository likeRepository;
     @Autowired private SeriesReviewCommentRepository commentRepository;
     @Autowired private UserRepository userRepository;
+    @Autowired private BlockService blockService;
 
     @Transactional(readOnly = true)
     public ReviewEngagementDTO engajamento(Long reviewId, User quemVe) {
@@ -41,6 +42,7 @@ public class SeriesReviewSocialService {
         if (review.getUser().getId().equals(eu.getId())) {
             throw new ValidacaoException("Você não pode curtir a sua própria review.");
         }
+        blockService.exigirSemBloqueio(eu, review.getUser(), "Você não pode interagir com este registro.");
         if (!likeRepository.existsByReviewAndUser(review, eu)) {
             likeRepository.save(new SeriesReviewLike(review, userRepository.getReferenceById(eu.getId())));
         }
@@ -54,11 +56,13 @@ public class SeriesReviewSocialService {
         return engajamento(review, eu);
     }
 
+    /** os comentários de quem está bloqueado com `quemVe` (para um lado ou para o outro) ficam de fora */
     @Transactional(readOnly = true)
-    public List<ReviewCommentDTO> comentarios(Long reviewId) {
-        return commentRepository.findByReviewOrderByCreatedAtAscIdAsc(buscarReview(reviewId)).stream()
+    public List<ReviewCommentDTO> comentarios(Long reviewId, User quemVe) {
+        List<ReviewCommentDTO> comentarios = commentRepository.findByReviewOrderByCreatedAtAscIdAsc(buscarReview(reviewId)).stream()
                 .map(SeriesReviewSocialService::paraDTO)
                 .toList();
+        return blockService.filtrar(comentarios, quemVe, c -> c.user().getUsername());
     }
 
     @Transactional
@@ -69,6 +73,7 @@ public class SeriesReviewSocialService {
             throw new ValidacaoException("O comentário pode ter até " + ReviewSocialService.COMENTARIO_MAX + " caracteres.");
         }
         SeriesReview review = buscarReview(reviewId);
+        blockService.exigirSemBloqueio(eu, review.getUser(), "Você não pode interagir com este registro.");
         SeriesReviewComment comentario = new SeriesReviewComment(review, userRepository.getReferenceById(eu.getId()), limpo);
         return paraDTO(commentRepository.save(comentario));
     }

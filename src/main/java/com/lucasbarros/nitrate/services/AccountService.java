@@ -22,6 +22,8 @@ import com.lucasbarros.nitrate.repositories.ListSaveRepository;
 import com.lucasbarros.nitrate.repositories.FavoriteFilmRepository;
 import com.lucasbarros.nitrate.repositories.FavoritePersonRepository;
 import com.lucasbarros.nitrate.repositories.FollowRepository;
+import com.lucasbarros.nitrate.repositories.ReportRepository;
+import com.lucasbarros.nitrate.repositories.UserBlockRepository;
 import com.lucasbarros.nitrate.repositories.MovieListRepository;
 import com.lucasbarros.nitrate.repositories.NotificationRepository;
 import com.lucasbarros.nitrate.repositories.PasswordResetTokenRepository;
@@ -95,6 +97,8 @@ public class AccountService {
     @Autowired private FavoriteFilmRepository favoriteFilmRepository;
     @Autowired private FavoritePersonRepository favoritePersonRepository;
     @Autowired private FollowRepository followRepository;
+    @Autowired private UserBlockRepository userBlockRepository;
+    @Autowired private ReportRepository reportRepository;
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private MovieListRepository movieListRepository;
     @Autowired private ReviewLikeRepository reviewLikeRepository;
@@ -277,6 +281,8 @@ public class AccountService {
         seriesReviewCommentRepository.deleteAllInvolving(salvo);
         seriesReviewRepository.deleteAllByUser(salvo);
         followRepository.deleteAllInvolving(salvo);
+        userBlockRepository.deleteAllInvolving(salvo);
+        reportRepository.deleteAllInvolving(salvo);
         userBadgeRepository.deleteAllByUser(salvo);
         userAchievementRepository.deleteAllByUser(salvo);
         revokedAchievementRepository.deleteAllByUser(salvo);

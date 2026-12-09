@@ -18,7 +18,9 @@ import com.lucasbarros.nitrate.dto.SeriesReviewDTO;
 import com.lucasbarros.nitrate.dto.SeriesReviewRequestDTO;
 import com.lucasbarros.nitrate.dto.SeriesSearchResultDTO;
 import com.lucasbarros.nitrate.dto.WatchProvidersDTO;
+import com.lucasbarros.nitrate.entities.User;
 import com.lucasbarros.nitrate.security.CustomUserDetails;
+import com.lucasbarros.nitrate.services.BlockService;
 import com.lucasbarros.nitrate.services.CatalogoFiltro;
 import com.lucasbarros.nitrate.services.PosterService;
 import com.lucasbarros.nitrate.services.RottenTomatoesService;
@@ -45,6 +47,7 @@ public class SeriesResource {
     @Autowired private PosterService posterService;
     @Autowired private SeriesReviewCollaborationService collaborationService;
     @Autowired private RottenTomatoesService rottenTomatoesService;
+    @Autowired private BlockService blockService;
 
     // literais têm prioridade sobre /{id}
     @GetMapping("/search")
@@ -137,16 +140,18 @@ public class SeriesResource {
     }
 
     @GetMapping("/{id}/reviews")
-    public List<SeriesReviewDTO> reviews(@PathVariable Long id) {
-        return seriesDiaryService.daSerie(id);
+    public List<SeriesReviewDTO> reviews(@AuthenticationPrincipal CustomUserDetails principal, @PathVariable Long id) {
+        // com token, sem os registros de quem está bloqueado com quem vê
+        return blockService.filtrar(seriesDiaryService.daSerie(id), quemVe(principal), r -> r.user().getUsername());
     }
 
     // ---- registros (reviews de séries) ----
 
     // literal: tem prioridade sobre /reviews/{reviewId}
     @GetMapping("/reviews/recent")
-    public List<SeriesReviewDTO> recentes(@RequestParam(defaultValue = "12") int limit) {
-        return seriesDiaryService.recentes(limit);
+    public List<SeriesReviewDTO> recentes(@AuthenticationPrincipal CustomUserDetails principal,
+                                          @RequestParam(defaultValue = "12") int limit) {
+        return blockService.filtrar(seriesDiaryService.recentes(limit), quemVe(principal), r -> r.user().getUsername());
     }
 
     @GetMapping("/reviews/{reviewId}")
@@ -214,8 +219,9 @@ public class SeriesResource {
     }
 
     @GetMapping("/reviews/{reviewId}/comments")
-    public List<ReviewCommentDTO> comentarios(@PathVariable Long reviewId) {
-        return seriesReviewSocialService.comentarios(reviewId);
+    public List<ReviewCommentDTO> comentarios(@AuthenticationPrincipal CustomUserDetails principal,
+                                              @PathVariable Long reviewId) {
+        return seriesReviewSocialService.comentarios(reviewId, quemVe(principal));
     }
 
     @PostMapping("/reviews/{reviewId}/comments")
@@ -248,5 +254,9 @@ public class SeriesResource {
                                                    @PathVariable Long id) {
         seriesDiaryService.removerDaWatchlist(principal.getUser(), id);
         return ResponseEntity.noContent().build();
+    }
+
+    private static User quemVe(CustomUserDetails principal) {
+        return principal == null ? null : principal.getUser();
     }
 }

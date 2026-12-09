@@ -54,6 +54,7 @@ public class SocialService {
     @Autowired private MovieRepository movieRepository;
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private RateLimiter rateLimiter;
+    @Autowired private BlockService blockService;
 
     // idempotente: seguir quem já segue não faz nada
     @Transactional
@@ -63,6 +64,7 @@ public class SocialService {
         if (alvo.getId().equals(eu.getId())) {
             throw new ValidacaoException("Você não pode seguir a si mesmo");
         }
+        blockService.exigirSemBloqueio(eu, alvo, "Não é possível seguir este perfil.");
         if (!followRepository.existsByFollowerAndFollowed(eu, alvo)) {
             if (!rateLimiter.tentar("seguir:" + eu.getId(), SEGUIR_MAX, JANELA_SEGUIR)) {
                 throw new TooManyRequestsException("Você seguiu muita gente em pouco tempo. Espere um pouco e tente de novo.");

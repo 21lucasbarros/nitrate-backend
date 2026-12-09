@@ -2,6 +2,7 @@ package com.lucasbarros.nitrate.resources;
 
 import com.lucasbarros.nitrate.dto.AdminAchievementAwardDTO;
 import com.lucasbarros.nitrate.dto.AdminBadgeAwardDTO;
+import com.lucasbarros.nitrate.dto.AdminReportDTO;
 import com.lucasbarros.nitrate.dto.AdminStatsDTO;
 import com.lucasbarros.nitrate.dto.AchievementAwardDTO;
 import com.lucasbarros.nitrate.dto.AchievementDTO;
@@ -10,11 +11,13 @@ import com.lucasbarros.nitrate.dto.BadgeDTO;
 import com.lucasbarros.nitrate.services.AchievementService;
 import com.lucasbarros.nitrate.services.AdminService;
 import com.lucasbarros.nitrate.services.BadgeService;
+import com.lucasbarros.nitrate.services.ReportService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 /** painel de admin no site; o acesso (contas de ADMIN_EMAILS) é conferido no SecurityConfig */
 @RestController
@@ -29,6 +32,9 @@ public class AdminPanelResource {
 
     @Autowired
     private AchievementService achievementService;
+
+    @Autowired
+    private ReportService reportService;
 
     @GetMapping("/stats")
     public AdminStatsDTO stats() {
@@ -81,6 +87,30 @@ public class AdminPanelResource {
     @DeleteMapping("/achievements/{id}")
     public ResponseEntity<Void> removerConquista(@PathVariable Long id) {
         achievementService.revogar(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    // denúncias: as abertas, da mais recente para a mais antiga; ?all=true traz também as resolvidas
+    @GetMapping("/reports")
+    public List<AdminReportDTO> denuncias(@RequestParam(defaultValue = "false") boolean all) {
+        return reportService.fila(all);
+    }
+
+    @GetMapping("/reports/open-count")
+    public Map<String, Long> denunciasAbertas() {
+        return Map.of("count", reportService.abertas());
+    }
+
+    @PostMapping("/reports/{id}/dismiss")
+    public ResponseEntity<Void> dispensarDenuncia(@PathVariable Long id) {
+        reportService.dispensar(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    // apaga o conteúdo denunciado (no perfil: limpa a bio, as redes, a foto e o fundo)
+    @PostMapping("/reports/{id}/remove")
+    public ResponseEntity<Void> removerConteudo(@PathVariable Long id) {
+        reportService.remover(id);
         return ResponseEntity.noContent().build();
     }
 }

@@ -170,6 +170,16 @@ Edita o perfil: `name`, `username`, `bio`, `twitter` e `instagram`. O `username`
 
 Troca a senha sabendo a atual: `{ "currentPassword": "...", "newPassword": "..." }`. Responde `403` se a senha atual estiver errada e `429` depois de 10 tentativas em 15 minutos. Encerra as sessões nos outros aparelhos, avisa por e-mail e devolve um token novo (mesmo formato do login) para quem trocou continuar conectado.
 
+### `POST|DELETE /users/{username}/block` e `GET /users/me/blocks`
+
+Bloqueia (ou desbloqueia) um perfil; idempotente. Vale para os dois lados: os dois deixam de se seguir, nenhum consegue seguir, curtir, salvar ou comentar o conteúdo do outro (`403`), e as reviews, registros de série, listas populares, comentários e gostos parecidos de um somem para o outro nas leituras feitas com token. Quem foi bloqueado não é avisado. O perfil (`GET /users/{username}`) traz `blockedByMe` para quem vê. `GET /users/me/blocks` lista quem a conta bloqueou.
+
+### `POST /reports`
+
+Denuncia um perfil ou conteúdo: `{ "type": "REVIEW", "targetId": 12, "reason": "HATE", "details": "..." }`. `type`: `USER` (com `username` no lugar do `targetId`), `REVIEW`, `SERIES_REVIEW`, `REVIEW_COMMENT`, `SERIES_REVIEW_COMMENT`, `LIST` ou `LIST_COMMENT`. `reason`: `SPAM`, `HARASSMENT`, `HATE`, `SEXUAL`, `VIOLENCE`, `SPOILER` ou `OTHER` (este pede `details`, até 500 caracteres). Não dá para denunciar o próprio conteúdo; denunciar de novo o que ainda espera revisão não duplica; `429` depois de 20 denúncias em uma hora. A denúncia guarda uma cópia do texto e o endereço dele no site.
+
+No painel de admin: `GET /admin/reports` (abertas; `?all=true` inclui as resolvidas), `GET /admin/reports/open-count`, `POST /admin/reports/{id}/dismiss` e `POST /admin/reports/{id}/remove` (apaga o conteúdo; no perfil, limpa a bio, as redes, a foto e o fundo e volta o nome para o @). As denúncias abertas do mesmo conteúdo são resolvidas juntas.
+
 ### `GET /movies`
 
 Lista todos os filmes cadastrados. É um endpoint público.

@@ -29,6 +29,7 @@ public class ReviewSocialService {
     @Autowired private ReviewLikeRepository reviewLikeRepository;
     @Autowired private ReviewCommentRepository reviewCommentRepository;
     @Autowired private UserRepository userRepository;
+    @Autowired private BlockService blockService;
 
     @Transactional(readOnly = true)
     public ReviewEngagementDTO engajamento(Long reviewId, User quemVe) {
@@ -42,6 +43,7 @@ public class ReviewSocialService {
         if (review.getUser().getId().equals(eu.getId())) {
             throw new ValidacaoException("Você não pode curtir a sua própria review.");
         }
+        blockService.exigirSemBloqueio(eu, review.getUser(), "Você não pode interagir com esta review.");
         if (!reviewLikeRepository.existsByReviewAndUser(review, eu)) {
             reviewLikeRepository.save(new ReviewLike(review, userRepository.getReferenceById(eu.getId())));
         }
@@ -55,11 +57,13 @@ public class ReviewSocialService {
         return engajamento(review, eu);
     }
 
+    /** os comentários de quem está bloqueado com `quemVe` (para um lado ou para o outro) ficam de fora */
     @Transactional(readOnly = true)
-    public List<ReviewCommentDTO> comentarios(Long reviewId) {
-        return reviewCommentRepository.findByReviewOrderByCreatedAtAscIdAsc(buscarReview(reviewId)).stream()
+    public List<ReviewCommentDTO> comentarios(Long reviewId, User quemVe) {
+        List<ReviewCommentDTO> comentarios = reviewCommentRepository.findByReviewOrderByCreatedAtAscIdAsc(buscarReview(reviewId)).stream()
                 .map(ReviewCommentDTO::new)
                 .toList();
+        return blockService.filtrar(comentarios, quemVe, c -> c.user().getUsername());
     }
 
     @Transactional
@@ -70,6 +74,7 @@ public class ReviewSocialService {
             throw new ValidacaoException("O comentário pode ter até " + COMENTARIO_MAX + " caracteres.");
         }
         Review review = buscarReview(reviewId);
+        blockService.exigirSemBloqueio(eu, review.getUser(), "Você não pode interagir com esta review.");
         ReviewComment comentario = new ReviewComment(review, userRepository.getReferenceById(eu.getId()), limpo);
         return new ReviewCommentDTO(reviewCommentRepository.save(comentario));
     }

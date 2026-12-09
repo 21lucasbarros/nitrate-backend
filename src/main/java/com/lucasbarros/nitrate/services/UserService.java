@@ -48,6 +48,7 @@ public class UserService {
     @Autowired private WatchlistRepository watchlistRepository;
     @Autowired private MovieRepository movieRepository;
     @Autowired private SocialService socialService;
+    @Autowired private BlockService blockService;
     @Autowired private BadgeService badgeService;
     @Autowired private AdminAccess adminAccess;
     @Autowired private EmailTokenRepository emailTokenRepository;
@@ -60,6 +61,7 @@ public class UserService {
         Boolean segue = outraPessoa ? socialService.segue(quemVe, user) : null;
         Boolean meSegue = outraPessoa ? socialService.segue(user, quemVe) : null;
         UserProfileDTO dto = perfil(user, segue, meSegue, null, false);
+        if (outraPessoa) dto.comBloqueio(blockService.bloqueou(quemVe, user));
         // a dona vendo o próprio perfil: a aba de conquistas mostra a opção das relíquias
         if (quemVe != null && !outraPessoa) dto.comReliquiasOcultas(user.isRelicsHidden());
         return dto;

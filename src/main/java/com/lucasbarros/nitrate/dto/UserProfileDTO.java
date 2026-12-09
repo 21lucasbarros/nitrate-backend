@@ -43,6 +43,8 @@ public class UserProfileDTO {
     private Cover cover;
     // se a conta tirou todas as relíquias do perfil: só para a dona (no /users/me e no próprio perfil), nulo nos outros
     private Boolean relicsHidden;
+    // se quem está vendo bloqueou este perfil; nulo para visitantes e no próprio perfil
+    private Boolean blockedByMe;
 
     // x e y: o enquadramento, de 0 a 100; nulos = o padrão do front
     public record Cover(String path, Long tmdbId, String title, Integer year, Integer x, Integer y) {}
@@ -100,6 +102,12 @@ public class UserProfileDTO {
     public long getSeriesCount() { return seriesCount; }
     public long getSeriesWatchlistCount() { return seriesWatchlistCount; }
     public Boolean getRelicsHidden() { return relicsHidden; }
+    public Boolean getBlockedByMe() { return blockedByMe; }
+
+    public UserProfileDTO comBloqueio(boolean blockedByMe) {
+        this.blockedByMe = blockedByMe;
+        return this;
+    }
 
     public UserProfileDTO comReliquiasOcultas(boolean relicsHidden) {
         this.relicsHidden = relicsHidden;

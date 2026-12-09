@@ -42,6 +42,7 @@ import com.lucasbarros.nitrate.security.SessaoCookie;
 import com.lucasbarros.nitrate.services.AccountService;
 import com.lucasbarros.nitrate.services.AchievementService;
 import com.lucasbarros.nitrate.services.AvatarService;
+import com.lucasbarros.nitrate.services.BlockService;
 import com.lucasbarros.nitrate.services.FavoritePeopleService;
 import com.lucasbarros.nitrate.services.FriendsService;
 import com.lucasbarros.nitrate.services.ListSocialService;
@@ -116,6 +117,9 @@ public class UserResource {
 
     @Autowired
     private AchievementService achievementService;
+
+    @Autowired
+    private BlockService blockService;
 
     @Autowired
     private JwtService jwtService;
@@ -337,7 +341,13 @@ public class UserResource {
     // quem avaliou os mesmos filmes com notas parecidas
     @GetMapping("/me/similar")
     public List<SimilarUserDTO> gostosParecidos(@AuthenticationPrincipal CustomUserDetails principal) {
-        return socialService.gostosParecidos(principal.getUser());
+        return blockService.filtrar(socialService.gostosParecidos(principal.getUser()), principal.getUser(), SimilarUserDTO::username);
+    }
+
+    // perfis que a pessoa bloqueou (configurações)
+    @GetMapping("/me/blocks")
+    public List<UserSummaryDTO> bloqueados(@AuthenticationPrincipal CustomUserDetails principal) {
+        return blockService.bloqueados(principal.getUser());
     }
 
     // literal: tem prioridade sobre /{username} ("search" é um nome reservado no cadastro)
@@ -364,6 +374,21 @@ public class UserResource {
     public ResponseEntity<Void> deixarDeSeguir(@AuthenticationPrincipal CustomUserDetails principal,
                                                @PathVariable String username) {
         socialService.deixarDeSeguir(principal.getUser(), username);
+        return ResponseEntity.noContent().build();
+    }
+
+    // bloquear desfaz o seguir dos dois lados e esconde o conteúdo de um para o outro
+    @PostMapping("/{username}/block")
+    public ResponseEntity<Void> bloquear(@AuthenticationPrincipal CustomUserDetails principal,
+                                         @PathVariable String username) {
+        blockService.bloquear(principal.getUser(), username);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{username}/block")
+    public ResponseEntity<Void> desbloquear(@AuthenticationPrincipal CustomUserDetails principal,
+                                            @PathVariable String username) {
+        blockService.desbloquear(principal.getUser(), username);
         return ResponseEntity.noContent().build();
     }
 

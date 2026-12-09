@@ -7,7 +7,9 @@ import com.lucasbarros.nitrate.dto.ReviewCommentRequestDTO;
 import com.lucasbarros.nitrate.dto.ReviewDTO;
 import com.lucasbarros.nitrate.dto.ReviewEngagementDTO;
 import com.lucasbarros.nitrate.dto.ReviewRequestDTO;
+import com.lucasbarros.nitrate.entities.User;
 import com.lucasbarros.nitrate.security.CustomUserDetails;
+import com.lucasbarros.nitrate.services.BlockService;
 import com.lucasbarros.nitrate.services.ReviewCollaborationService;
 import com.lucasbarros.nitrate.services.ReviewService;
 import com.lucasbarros.nitrate.services.ReviewSocialService;
@@ -32,9 +34,15 @@ public class ReviewResource {
     @Autowired
     private ReviewCollaborationService collaborationService;
 
+    @Autowired
+    private BlockService blockService;
+
+    // leituras públicas; com token, sem o que é de quem está bloqueado com quem vê
+
     @GetMapping("/recent")
-    public List<ReviewDTO> recentes(@RequestParam(defaultValue = "20") int limit) {
-        return reviewService.recentes(limit);
+    public List<ReviewDTO> recentes(@AuthenticationPrincipal CustomUserDetails principal,
+                                    @RequestParam(defaultValue = "20") int limit) {
+        return blockService.filtrar(reviewService.recentes(limit), quemVe(principal), r -> r.getUser().getUsername());
     }
 
     // pública: é a página da review (link "ver review completa")
@@ -44,8 +52,8 @@ public class ReviewResource {
     }
 
     @GetMapping("/featured")
-    public List<ReviewDTO> destaques() {
-        return reviewService.destaques();
+    public List<ReviewDTO> destaques(@AuthenticationPrincipal CustomUserDetails principal) {
+        return blockService.filtrar(reviewService.destaques(), quemVe(principal), r -> r.getUser().getUsername());
     }
 
     @PostMapping
@@ -78,8 +86,8 @@ public class ReviewResource {
     }
 
     @GetMapping("/{id}/comments")
-    public List<ReviewCommentDTO> comentarios(@PathVariable Long id) {
-        return reviewSocialService.comentarios(id);
+    public List<ReviewCommentDTO> comentarios(@AuthenticationPrincipal CustomUserDetails principal, @PathVariable Long id) {
+        return reviewSocialService.comentarios(id, quemVe(principal));
     }
 
     @PostMapping("/{id}/comments")
@@ -125,5 +133,9 @@ public class ReviewResource {
                                         @PathVariable Long id) {
         reviewService.deletar(principal.getUser(), id);
         return ResponseEntity.noContent().build();
+    }
+
+    private static User quemVe(CustomUserDetails principal) {
+        return principal == null ? null : principal.getUser();
     }
 }

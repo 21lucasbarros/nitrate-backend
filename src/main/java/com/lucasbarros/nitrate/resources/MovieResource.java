@@ -10,6 +10,8 @@ import com.lucasbarros.nitrate.dto.PageDTO;
 import com.lucasbarros.nitrate.dto.RottenTomatoesDTO;
 import com.lucasbarros.nitrate.dto.WatchProvidersDTO;
 import com.lucasbarros.nitrate.dto.ReviewDTO;
+import com.lucasbarros.nitrate.security.CustomUserDetails;
+import com.lucasbarros.nitrate.services.BlockService;
 import com.lucasbarros.nitrate.services.CatalogoFiltro;
 import com.lucasbarros.nitrate.services.MovieService;
 import com.lucasbarros.nitrate.services.PosterService;
@@ -17,6 +19,7 @@ import com.lucasbarros.nitrate.services.ProfileCoverService;
 import com.lucasbarros.nitrate.services.ReviewService;
 import com.lucasbarros.nitrate.services.RottenTomatoesService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -44,6 +47,9 @@ public class MovieResource {
 
     @Autowired
     private RottenTomatoesService rottenTomatoesService;
+
+    @Autowired
+    private BlockService blockService;
 
     @GetMapping(value = "/catalog")
     public PageDTO<MovieDTO> catalogo(@RequestParam(defaultValue = "0") int page,
@@ -77,8 +83,9 @@ public class MovieResource {
     }
 
     @GetMapping(value = "/{id}/reviews")
-    public List<ReviewDTO> reviews(@PathVariable Long id) {
-        return reviewService.doFilme(id);
+    public List<ReviewDTO> reviews(@AuthenticationPrincipal CustomUserDetails principal, @PathVariable Long id) {
+        // com token, sem as reviews de quem está bloqueado com quem vê
+        return blockService.filtrar(reviewService.doFilme(id), principal == null ? null : principal.getUser(), r -> r.getUser().getUsername());
     }
 
     @GetMapping(value = "/search")
