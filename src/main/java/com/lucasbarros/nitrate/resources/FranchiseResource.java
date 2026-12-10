@@ -24,8 +24,10 @@ public class FranchiseResource {
     }
 
     @GetMapping("/search")
-    public List<FranchiseSummaryDTO> pesquisar(@RequestParam(defaultValue = "") String q) {
-        return franchiseService.pesquisar(Normalizer.normalize(q, Normalizer.Form.NFC));
+    public List<FranchiseSummaryDTO> pesquisar(@RequestParam(defaultValue = "") String q,
+                                               @RequestParam(required = false) Integer limit,
+                                               @RequestParam(required = false) String category) {
+        return franchiseService.pesquisar(Normalizer.normalize(q, Normalizer.Form.NFC), limit, category);
     }
 
     // a página da franquia ("toy-story"): todos os filmes da saga, em ordem de lançamento

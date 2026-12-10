@@ -398,6 +398,20 @@ class SearchServiceTest {
         verify(movieService, times(2)).pesquisarNoTmdb("interestelar");
     }
 
+    @Test
+    void cacheIndisponivelNaoDerrubaABusca() {
+        service.setSearchCache(new SearchCache() {
+            @Override public java.util.Optional<List<Group>> buscar(String chave) { throw new RuntimeException("redis fora"); }
+            @Override public void guardar(String chave, List<Group> grupos, java.time.Duration ttl) { throw new RuntimeException("redis fora"); }
+            @Override public void limpar() {}
+        });
+        when(movieService.pesquisarNoTmdb("Interestelar")).thenReturn(List.of(filmeTmdb(157336L, "Interestelar", "Interstellar", 36_000)));
+
+        GlobalSearchDTO busca = service.pesquisar("Interestelar", 6);
+
+        assertEquals("Interestelar", titulo(grupo(busca, Type.MOVIE).results().getFirst()));
+    }
+
     // ---------- em outras línguas ----------
 
     @Test
@@ -478,6 +492,236 @@ class SearchServiceTest {
         assertEquals("Money Heist", ((SeriesSearchResultDTO) hit.item()).alsoKnownAs());
     }
 
+    // ---------- casos de referência e desempates ----------
+
+    @Test
+    void scarfacePriorizaFilmeSobrePessoaHomomina() {
+        when(movieService.pesquisarNoTmdb("Scarface")).thenReturn(List.of(
+                filmeTmdb(111L, "Scarface", "Scarface", 650),
+                filmeTmdb(112L, "Scarface", "Scarface", 12_000)));
+        when(personService.pesquisar("Scarface")).thenReturn(List.of(
+                pessoa(999L, "Scarface", "Acting", 1.5, List.of("Office Space"), "/scarface.jpg")));
+
+        GlobalSearchDTO busca = service.pesquisar("Scarface", 6);
+
+        assertEquals(List.of(Type.MOVIE, Type.PERSON), tipos(busca));
+        List<Hit> filmes = grupo(busca, Type.MOVIE).results();
+        assertEquals(112L, ((MovieSearchResultDTO) filmes.getFirst().item()).getTmdbId());
+        assertEquals("Scarface", titulo(filmes.getFirst()));
+    }
+
+    @Test
+    void scorsesePriorizaDiretorSobreScorseseShortsEOutrosHomomimos() {
+        PersonSummaryDTO martin = pessoa(1032L, "Martin Scorsese", "Directing", 25.0,
+                List.of("Taxi Driver", "Goodfellas", "The Wolf of Wall Street"), "/martin.jpg");
+        PersonSummaryDTO cathy = pessoa(2000L, "Cathy Scorsese", "Acting", 2.5,
+                List.of("Goodfellas"), "/cathy.jpg");
+        when(personService.pesquisar("Scorsese")).thenReturn(List.of(cathy, martin));
+        when(movieService.pesquisarNoTmdb("Scorsese")).thenReturn(List.of(
+                filmeTmdb(901L, "Scorsese Shorts", "Scorsese Shorts", 40),
+                filmeTmdb(902L, "Scorsese on Scorsese", "Scorsese on Scorsese", 15)));
+        when(personService.filmografia(1032L)).thenReturn(new PersonService.Filmografia(new TmdbPersonDetailDTO(),
+                List.of(credito(769L, "Os Bons Companheiros"), credito(103L, "Taxi Driver")), List.of()));
+
+        GlobalSearchDTO busca = service.pesquisar("Scorsese", 6);
+
+        assertEquals(Type.PERSON, tipos(busca).getFirst());
+        assertEquals("Martin Scorsese", ((PersonSummaryDTO) grupo(busca, Type.PERSON).results().getFirst().item()).getName());
+        verify(personService).filmografia(1032L);
+    }
+
+    @Test
+    void nolanPriorizaChristopherNolanSobreOutrosNolansECurtasObscuros() {
+        PersonSummaryDTO christopher = pessoa(525L, "Christopher Nolan", "Directing", 35.0,
+                List.of("Inception", "Interstellar", "The Dark Knight"), "/nolan.jpg");
+        PersonSummaryDTO jonathan = pessoa(527L, "Jonathan Nolan", "Writing", 8.0,
+                List.of("Interstellar", "Memento"), "/jnolan.jpg");
+        PersonSummaryDTO north = pessoa(600L, "Nolan North", "Acting", 6.0,
+                List.of("Uncharted"), "/nnorth.jpg");
+        when(personService.pesquisar("Nolan")).thenReturn(List.of(north, jonathan, christopher));
+        when(movieService.pesquisarNoTmdb("Nolan")).thenReturn(List.of(
+                filmeTmdb(801L, "Nolan", "Nolan", 2),
+                filmeTmdb(802L, "Nolan: The Making Of", "Nolan: The Making Of", 10)));
+        when(personService.filmografia(525L)).thenReturn(new PersonService.Filmografia(new TmdbPersonDetailDTO(),
+                List.of(credito(157336L, "Interestelar"), credito(27205L, "A Origem")), List.of()));
+
+        GlobalSearchDTO busca = service.pesquisar("Nolan", 6);
+
+        assertEquals(Type.PERSON, tipos(busca).getFirst());
+        assertEquals("Christopher Nolan", ((PersonSummaryDTO) grupo(busca, Type.PERSON).results().getFirst().item()).getName());
+        verify(personService).filmografia(525L);
+    }
+
+    @Test
+    void batmanPriorizaFranquiaBatman() {
+        Franchise batman = franquiaCatalogo(1L, "Batman", "batman", 9_000_000_005L);
+        Franchise batman1989 = franquiaCatalogo(2L, "Batman (1989)", "batman-1989", 120794L);
+        when(franchiseService.candidatas("Batman")).thenReturn(List.of(batman1989, batman));
+        when(franchiseService.resumo(batman)).thenReturn(resumo("batman", "Batman"));
+        when(franchiseService.resumo(batman1989)).thenReturn(resumo("batman-1989", "Batman (1989)"));
+        when(franchiseService.saga(batman)).thenReturn(new FranchiseService.Saga(batman, new TmdbCollectionDetailDTO(),
+                List.of(parte(268L, "Batman", "1989-06-23"), parte(414906L, "Batman", "2022-03-03"))));
+        when(franchiseService.series(batman)).thenReturn(List.of());
+        when(movieService.pesquisarNoTmdb("Batman")).thenReturn(List.of(
+                filmeTmdb(414906L, "Batman", "The Batman", 10_000),
+                filmeTmdb(268L, "Batman", "Batman", 8_000)));
+
+        GlobalSearchDTO busca = service.pesquisar("Batman", 6);
+
+        assertEquals(Type.FRANCHISE, tipos(busca).getFirst());
+        assertEquals("Batman", ((FranchiseSummaryDTO) grupo(busca, Type.FRANCHISE).results().getFirst().item()).name());
+    }
+
+    @Test
+    void dunaPriorizaFranquiaDuna() {
+        Franchise duna = franquiaCatalogo(3L, "Duna", "duna", 726871L);
+        when(franchiseService.candidatas("Duna")).thenReturn(List.of(duna));
+        when(franchiseService.resumo(duna)).thenReturn(resumo("duna", "Duna"));
+        when(franchiseService.saga(duna)).thenReturn(new FranchiseService.Saga(duna, new TmdbCollectionDetailDTO(),
+                List.of(parte(438631L, "Duna", "2021-10-21"), parte(693134L, "Duna: Parte Dois", "2024-02-29"))));
+        when(franchiseService.series(duna)).thenReturn(List.of());
+        when(movieService.pesquisarNoTmdb("Duna")).thenReturn(List.of(
+                filmeTmdb(438631L, "Duna", "Dune", 13_000)));
+        when(seriesService.pesquisarNoTmdb("Duna")).thenReturn(List.of(
+                serieTmdb(90228L, "Duna: A Profecia", 500)));
+
+        GlobalSearchDTO busca = service.pesquisar("Duna", 6);
+
+        assertEquals(Type.FRANCHISE, tipos(busca).getFirst());
+        assertEquals("Duna", ((FranchiseSummaryDTO) grupo(busca, Type.FRANCHISE).results().getFirst().item()).name());
+    }
+
+    @Test
+    void interstellarPriorizaFilmeInterestelar() {
+        when(movieService.pesquisarNoTmdb("Interstellar")).thenReturn(List.of(
+                filmeTmdb(990L, "Interstellar: Os Bastidores", "Interstellar: Behind the Scenes", 30),
+                filmeTmdb(157336L, "Interestelar", "Interstellar", 36_000)));
+        when(seriesService.pesquisarNoTmdb("Interstellar")).thenReturn(List.of(
+                serieTmdb(991L, "Interstellar Explorers", 20)));
+
+        GlobalSearchDTO busca = service.pesquisar("Interstellar", 6);
+
+        assertEquals(Type.MOVIE, tipos(busca).getFirst());
+        Hit primeiro = grupo(busca, Type.MOVIE).results().getFirst();
+        assertEquals("Interestelar", titulo(primeiro));
+        assertEquals("Interstellar", ((MovieSearchResultDTO) primeiro.item()).getAlsoKnownAs());
+    }
+
+    @Test
+    void tarantinoPriorizaQuentinTarantino() {
+        PersonSummaryDTO quentin = pessoa(138L, "Quentin Tarantino", "Directing", 28.0,
+                List.of("Pulp Fiction", "Kill Bill", "Inglourious Basterds"), "/tarantino.jpg");
+        when(personService.pesquisar("Tarantino")).thenReturn(List.of(quentin));
+        when(movieService.pesquisarNoTmdb("Tarantino")).thenReturn(List.of(
+                filmeTmdb(910L, "Tarantino: The Bloody Genius", "Tarantino: The Bloody Genius", 25),
+                filmeTmdb(911L, "Tarantino's Mind", "Tarantino's Mind", 12)));
+        when(personService.filmografia(138L)).thenReturn(new PersonService.Filmografia(new TmdbPersonDetailDTO(),
+                List.of(credito(680L, "Pulp Fiction")), List.of()));
+
+        GlobalSearchDTO busca = service.pesquisar("Tarantino", 6);
+
+        assertEquals(Type.PERSON, tipos(busca).getFirst());
+        assertEquals("Quentin Tarantino", ((PersonSummaryDTO) grupo(busca, Type.PERSON).results().getFirst().item()).getName());
+    }
+
+    @Test
+    void alienPriorizaFranquiaAlien() {
+        Franchise alien = franquiaCatalogo(4L, "Alien", "alien", 8091L);
+        when(franchiseService.candidatas("Alien")).thenReturn(List.of(alien));
+        when(franchiseService.resumo(alien)).thenReturn(resumo("alien", "Alien"));
+        when(franchiseService.saga(alien)).thenReturn(new FranchiseService.Saga(alien, new TmdbCollectionDetailDTO(),
+                List.of(parte(348L, "Alien, o Oitavo Passageiro", "1979-05-25"))));
+        when(franchiseService.series(alien)).thenReturn(List.of());
+        when(movieService.pesquisarNoTmdb("Alien")).thenReturn(List.of(
+                filmeTmdb(348L, "Alien, o Oitavo Passageiro", "Alien", 15_000)));
+        when(seriesService.pesquisarNoTmdb("Alien")).thenReturn(List.of(
+                serieTmdb(157239L, "Alien: Earth", 300)));
+
+        GlobalSearchDTO busca = service.pesquisar("Alien", 6);
+
+        assertEquals(Type.FRANCHISE, tipos(busca).getFirst());
+        assertEquals("Alien", ((FranchiseSummaryDTO) grupo(busca, Type.FRANCHISE).results().getFirst().item()).name());
+    }
+
+    @Test
+    void jamesBondPriorizaFranquia007() {
+        Franchise bond = franquiaCatalogo(5L, "007", "james-bond", 645L);
+        when(franchiseService.candidatas("James Bond")).thenReturn(List.of(bond));
+        when(franchiseService.resumo(bond)).thenReturn(resumo("james-bond", "007"));
+        when(franchiseService.saga(bond)).thenReturn(new FranchiseService.Saga(bond, new TmdbCollectionDetailDTO(),
+                List.of(parte(646L, "007 Contra o Satânico Dr. No", "1962-10-05"))));
+        when(franchiseService.series(bond)).thenReturn(List.of());
+        when(personService.pesquisar("James Bond")).thenReturn(List.of(
+                pessoa(998L, "James Bond", "Acting", 1.5, List.of(), null)));
+        when(movieService.pesquisarNoTmdb("James Bond")).thenReturn(List.of(
+                filmeTmdb(920L, "James Bond: Making Of", "James Bond: Making Of", 20)));
+
+        GlobalSearchDTO busca = service.pesquisar("James Bond", 6);
+
+        assertEquals(Type.FRANCHISE, tipos(busca).getFirst());
+        assertEquals("007", ((FranchiseSummaryDTO) grupo(busca, Type.FRANCHISE).results().getFirst().item()).name());
+    }
+
+    @Test
+    void spielbergPriorizaStevenSpielbergSobreDocumentarioHomomino() {
+        PersonSummaryDTO steven = pessoa(488L, "Steven Spielberg", "Directing", 30.0,
+                List.of("Jurassic Park", "Schindler's List", "Jaws"), "/spielberg.jpg");
+        PersonSummaryDTO sasha = pessoa(489L, "Sasha Spielberg", "Acting", 3.0,
+                List.of("Licorice Pizza"), "/sasha.jpg");
+        when(personService.pesquisar("Spielberg")).thenReturn(List.of(sasha, steven));
+        when(movieService.pesquisarNoTmdb("Spielberg")).thenReturn(List.of(
+                filmeTmdb(472454L, "Spielberg", "Spielberg", 250),
+                filmeTmdb(930L, "Spielberg on Spielberg", "Spielberg on Spielberg", 20)));
+        when(personService.filmografia(488L)).thenReturn(new PersonService.Filmografia(new TmdbPersonDetailDTO(),
+                List.of(credito(329L, "Jurassic Park")), List.of()));
+
+        GlobalSearchDTO busca = service.pesquisar("Spielberg", 6);
+
+        assertEquals(Type.PERSON, tipos(busca).getFirst());
+        assertEquals("Steven Spielberg", ((PersonSummaryDTO) grupo(busca, Type.PERSON).results().getFirst().item()).getName());
+        verify(personService).filmografia(488L);
+    }
+
+    @Test
+    void filmeExatoVenceFranquiaQueSoBatePorApelido() {
+        Franchise xmen = franquiaCatalogo(6L, "X-Men", "x-men", 748L);
+        when(franchiseService.candidatas("Logan")).thenReturn(List.of(xmen));
+        when(franchiseService.resumo(xmen)).thenReturn(resumo("x-men", "X-Men"));
+        when(movieService.pesquisarNoTmdb("Logan")).thenReturn(List.of(
+                filmeTmdb(263115L, "Logan", "Logan", 19_000)));
+
+        GlobalSearchDTO busca = service.pesquisar("Logan", 6);
+
+        assertEquals(Type.MOVIE, tipos(busca).getFirst());
+        assertEquals("Logan", titulo(grupo(busca, Type.MOVIE).results().getFirst()));
+    }
+
+    @Test
+    void filmeExatoConhecidoVenceSobrenomeDePessoa() {
+        when(movieService.pesquisarNoTmdb("Lincoln")).thenReturn(List.of(
+                filmeTmdb(72976L, "Lincoln", "Lincoln", 4_000)));
+        when(personService.pesquisar("Lincoln")).thenReturn(List.of(
+                pessoa(7062L, "Andrew Lincoln", "Acting", 25.0,
+                        List.of("Love Actually", "Penguin Bloom", "Heartbreaker"), "/lincoln.jpg")));
+
+        GlobalSearchDTO busca = service.pesquisar("Lincoln", 6);
+
+        assertEquals(Type.MOVIE, tipos(busca).getFirst());
+        assertEquals("Lincoln", titulo(grupo(busca, Type.MOVIE).results().getFirst()));
+    }
+
+    @Test
+    void correspondenciaParcialPopularNaoUltrapassaExata() {
+        when(movieService.pesquisarNoTmdb("Matrix")).thenReturn(List.of(
+                filmeTmdb(604L, "Matrix Reloaded", "The Matrix Reloaded", 20_000),
+                filmeTmdb(603L, "Matrix", "The Matrix", 500)));
+
+        List<Hit> filmes = grupo(service.pesquisar("Matrix", 6), Type.MOVIE).results();
+
+        assertEquals("Matrix", titulo(filmes.getFirst()));
+        assertEquals(1.0, filmes.getFirst().relevance());
+    }
+
     // ---------- montagem ----------
 
     private static List<Type> tipos(GlobalSearchDTO busca) {
@@ -494,28 +738,52 @@ class SearchServiceTest {
     }
 
     private static TmdbMovieSummaryDTO filmeTmdb(long id, String titulo, String original) {
+        return filmeTmdb(id, titulo, original, 0);
+    }
+
+    private static TmdbMovieSummaryDTO filmeTmdb(long id, String titulo, String original, int votos) {
         TmdbMovieSummaryDTO f = new TmdbMovieSummaryDTO();
         f.setId(id);
         f.setTitle(titulo);
         f.setOriginalTitle(original);
         f.setReleaseDate("2014-11-06");
+        f.setVoteCount(votos);
         return f;
     }
 
     private static TmdbTvSummaryDTO serieTmdb(long id, String nome) {
+        return serieTmdb(id, nome, 0);
+    }
+
+    private static TmdbTvSummaryDTO serieTmdb(long id, String nome, int votos) {
         TmdbTvSummaryDTO s = new TmdbTvSummaryDTO();
         s.setId(id);
         s.setName(nome);
         s.setOriginalName(nome);
+        s.setVoteCount(votos);
         return s;
     }
 
     private static PersonSummaryDTO pessoa(long id, String nome, String departamento) {
+        return pessoa(id, nome, departamento, 5.0, List.of(), null);
+    }
+
+    private static PersonSummaryDTO pessoa(long id, String nome, String departamento, double popularidade,
+                                           List<String> obras, String foto) {
         TmdbPersonSearchResponseDTO.Result r = new TmdbPersonSearchResponseDTO.Result();
         r.setId(id);
         r.setName(nome);
         r.setKnownForDepartment(departamento);
-        r.setPopularity(5.0);
+        r.setPopularity(popularidade);
+        r.setProfilePath(foto);
+        List<TmdbPersonSearchResponseDTO.KnownFor> knownFor = new ArrayList<>();
+        for (String obra : obras) {
+            TmdbPersonSearchResponseDTO.KnownFor k = new TmdbPersonSearchResponseDTO.KnownFor();
+            k.setMediaType("movie");
+            k.setTitle(obra);
+            knownFor.add(k);
+        }
+        r.setKnownFor(knownFor);
         return new PersonSummaryDTO(r, null);
     }
 
@@ -531,6 +799,12 @@ class SearchServiceTest {
         Franchise f = new Franchise(nome);
         f.setId(id);
         f.setSlug(slug);
+        return f;
+    }
+
+    private static Franchise franquiaCatalogo(long id, String nome, String slug, long tmdbCollectionId) {
+        Franchise f = franquia(id, nome, slug);
+        f.setTmdbCollectionId(tmdbCollectionId);
         return f;
     }
 

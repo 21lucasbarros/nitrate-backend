@@ -23,13 +23,63 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findFirstByUsernameIgnoreCase(String username);
     boolean existsByUsernameIgnoreCase(String username);
 
-    // busca por nome de usuário ou nome; quem começa com o termo vem antes.
-    // `termo` chega com \, % e _ escapados (ver SocialService.pesquisarUsuarios)
-    @Query("select u from User u where lower(u.username) like concat('%', :termo, '%') escape '\\' " +
-            "or lower(u.name) like concat('%', :termo, '%') escape '\\' " +
-            "order by case when lower(u.username) like concat(:termo, '%') escape '\\' then 0 " +
-            "when lower(u.name) like concat(:termo, '%') escape '\\' then 1 else 2 end, u.username")
-    List<User> pesquisar(@Param("termo") String termo, Pageable pageable);
+    // busca por @ ou nome sem acento nem caixa e com tolerância a pequenas variações (V7 e V15).
+    // `termo` já chega normalizado (minúsculas, sem acento e sem pontuação, ver SocialService.pesquisarUsuarios)
+    @Query(value = """
+            select u.* from tb_user u
+            where busca_normalizar(u.username) like '%' || :termo || '%'
+               or busca_normalizar(u.name) like '%' || :termo || '%'
+               or (length(:termo) >= 4 and (
+                    word_similarity(:termo, busca_normalizar(u.username)) >= 0.55
+                    or word_similarity(:termo, busca_normalizar(u.name)) >= 0.55
+               ))
+            order by
+                case
+                    when busca_normalizar(u.username) = :termo then 0
+                    when busca_normalizar(u.username) like :termo || '%' then 1
+                    when busca_normalizar(u.name) like :termo || '%' then 2
+                    when busca_normalizar(u.username) like '%' || :termo || '%'
+                         or busca_normalizar(u.name) like '%' || :termo || '%' then 3
+                    else 4
+                end,
+                greatest(
+                    word_similarity(:termo, busca_normalizar(u.username)),
+                    word_similarity(:termo, busca_normalizar(u.name))
+                ) desc,
+                lower(u.username)
+            limit :limite""", nativeQuery = true)
+    List<User> pesquisar(@Param("termo") String termo, @Param("limite") int limite);
+
+    // a mesma busca para quem está logado, excluindo bloqueios nos dois sentidos antes do LIMIT
+    @Query(value = """
+            select u.* from tb_user u
+            where (busca_normalizar(u.username) like '%' || :termo || '%'
+                   or busca_normalizar(u.name) like '%' || :termo || '%'
+                   or (length(:termo) >= 4 and (
+                        word_similarity(:termo, busca_normalizar(u.username)) >= 0.55
+                        or word_similarity(:termo, busca_normalizar(u.name)) >= 0.55
+                   )))
+              and not exists (
+                  select 1 from tb_user_block b
+                  where (b.blocker_id = :quemBuscaId and b.blocked_id = u.id)
+                     or (b.blocker_id = u.id and b.blocked_id = :quemBuscaId)
+              )
+            order by
+                case
+                    when busca_normalizar(u.username) = :termo then 0
+                    when busca_normalizar(u.username) like :termo || '%' then 1
+                    when busca_normalizar(u.name) like :termo || '%' then 2
+                    when busca_normalizar(u.username) like '%' || :termo || '%'
+                         or busca_normalizar(u.name) like '%' || :termo || '%' then 3
+                    else 4
+                end,
+                greatest(
+                    word_similarity(:termo, busca_normalizar(u.username)),
+                    word_similarity(:termo, busca_normalizar(u.name))
+                ) desc,
+                lower(u.username)
+            limit :limite""", nativeQuery = true)
+    List<User> pesquisarSemBloqueados(@Param("termo") String termo, @Param("quemBuscaId") long quemBuscaId, @Param("limite") int limite);
 
     // painel de admin
     long countByCreatedAtAfter(Instant desde);

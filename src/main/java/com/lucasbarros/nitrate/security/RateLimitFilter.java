@@ -37,9 +37,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
     static final Regra AUTH = new Regra("auth", 60, Duration.ofMinutes(1));
     private static final Regra LOGIN = new Regra("login", 20, Duration.ofMinutes(1));
     static final Regra CADASTRO = new Regra("cadastro", 5, Duration.ofHours(1));
-    static final Regra TMDB = new Regra("tmdb", 60, Duration.ofMinutes(1));
+    // buscas interativas (header com debounce, /buscar, /franquias): cota própria para que navegar
+    // em páginas de pessoas/franquias ou importar títulos não bloqueie a experiência de busca
+    static final Regra TMDB_BUSCA = new Regra("tmdb-busca", 90, Duration.ofMinutes(1));
+    // páginas de catálogo altamente cacheadas (pessoas e franquias, cache de 6h)
+    static final Regra TMDB_CATALOGO = new Regra("tmdb-catalogo", 120, Duration.ofMinutes(1));
+    // importação sob demanda no banco (/movies/tmdb/* e /series/tmdb/*): cota mais restrita por escrever no banco
+    static final Regra TMDB_IMPORTACAO = new Regra("tmdb-importacao", 60, Duration.ofMinutes(1));
     // detalhes, temporadas, pôsteres etc. de uma página já aberta: várias chamadas por página, limite mais folgado
-    private static final Regra TMDB_DETALHES = new Regra("tmdb-detalhes", 180, Duration.ofMinutes(1));
+    static final Regra TMDB_DETALHES = new Regra("tmdb-detalhes", 180, Duration.ofMinutes(1));
     // cada pedido pode disparar um e-mail; tentar tokens às cegas também esbarra aqui
     private static final Regra ESQUECI_SENHA = new Regra("esqueci-senha", 5, Duration.ofHours(1));
     private static final Regra REDEFINIR_SENHA = new Regra("redefinir-senha", 10, Duration.ofMinutes(15));
@@ -113,11 +119,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
         // HEAD cai no mesmo controller do GET (só não devolve o corpo): conta igual
         if (!"GET".equals(metodo) && !"HEAD".equals(metodo)) return regras;
-        // busca e importação sob demanda no TMDB (o resto de /movies e /series lê só o banco)
-        if (caminho.equals("/movies/search") || caminho.startsWith("/movies/tmdb/") || caminho.startsWith("/people/")
-                || caminho.equals("/franchises") || caminho.startsWith("/franchises/") || caminho.equals("/search")
-                || caminho.equals("/series/search") || caminho.startsWith("/series/tmdb/")) {
-            regras.add(TMDB);
+        // rotas públicas que usam o TMDB, separadas por perfil de uso para evitar que a navegação
+        // normal consuma a cota da busca (a cota global da chave continua protegida pelo TmdbOrcamento)
+        if (caminho.equals("/search") || caminho.equals("/movies/search") || caminho.equals("/series/search")
+                || caminho.equals("/people/search") || caminho.equals("/franchises/search")) {
+            regras.add(TMDB_BUSCA);
+        } else if (caminho.startsWith("/movies/tmdb/") || caminho.startsWith("/series/tmdb/")) {
+            regras.add(TMDB_IMPORTACAO);
+        } else if (caminho.startsWith("/people/") || caminho.equals("/franchises") || caminho.startsWith("/franchises/")) {
+            regras.add(TMDB_CATALOGO);
         } else if (DETALHES_TMDB.matcher(caminho).matches()) {
             regras.add(TMDB_DETALHES);
         }

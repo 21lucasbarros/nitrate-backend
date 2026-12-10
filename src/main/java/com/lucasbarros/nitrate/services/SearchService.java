@@ -27,7 +27,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -36,6 +35,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
@@ -52,8 +52,10 @@ import java.util.function.Function;
  *   <li>Candidatos: filmes, séries e pessoas do TMDB (o catálogo inteiro, com a BuscaTolerante) em
  *   paralelo; franquias, gêneros e os títulos já no Nitrate no banco, sem acento e por trigramas (V7).</li>
  *   <li>Nota de cada um pelo nome (Relevancia): título traduzido, original e em outras línguas
- *   (TitulosAlternativos), nome da pessoa, da franquia, do gênero. Popularidade não entra; no empate
- *   fica a ordem de quem devolveu.</li>
+ *   (TitulosAlternativos), nome e sobrenome da pessoa, nome e apelidos da franquia, gênero. Na
+ *   ordenação, a qualidade textual é combinada com o destaque estrutural já disponível (votos no
+ *   TMDB, popularidade/obras da pessoa, catálogo de franquias e volume de títulos do gênero), para
+ *   desempatar homônimos sem deixar correspondências parciais superarem exatas.</li>
  *   <li>Relações do catálogo: a pessoa ou a franquia que está entre os principais resultados traz os
  *   filmes dela (e as séries, na franquia); um filme que bateu bem traz a franquia dele. O que vem
  *   por relação vale uma fração da nota de quem trouxe, então nunca passa à frente dele.</li>
@@ -88,15 +90,22 @@ public class SearchService {
     // dentro de uma relação, a ordem de quem a trouxe (a filmografia como a página da pessoa, a saga em ordem de lançamento)
     private static final double DEGRAU_RELACIONADO = 0.0001;
 
-    // no empate entre grupos, o que reúne outros (franquia, pessoa, gênero) vem antes do título solto,
-    // que aparece dentro dele: "Duna" é a franquia, com os filmes logo abaixo
-    private static final List<Type> PRIORIDADE = List.of(Type.FRANCHISE, Type.PERSON, Type.GENRE, Type.MOVIE, Type.SERIES);
+    // peso do destaque (votos no TMDB, popularidade da pessoa, catálogo de franquias/gêneros) sobre a nota textual:
+    // desempata homônimos ("Scarface" filme vs pessoa) e evita que títulos parciais ou obscuros superem resultados notórios
+    static final double PESO_DESTAQUE = 0.16;
+
+    // desempate quando a pontuação final (relevância textual + destaque) empata: o que reúne títulos
+    // (franquia, gênero) vem antes do título solto, e filmes/séries antes de pessoas em empates puros
+    private static final List<Type> PRIORIDADE = List.of(Type.FRANCHISE, Type.GENRE, Type.MOVIE, Type.SERIES, Type.PERSON);
 
     // o resultado não depende de quem busca: o mesmo termo, por alguns minutos, não volta ao TMDB
     private static final Duration VALIDADE = Duration.ofMinutes(10);
-    private final Map<String, EmCache> cache = new ConcurrentHashMap<>();
+    private SearchCache searchCache = new InMemorySearchCache();
 
-    private record EmCache(List<Group> grupos, Instant em) {}
+    @Autowired(required = false)
+    void setSearchCache(SearchCache searchCache) {
+        if (searchCache != null) this.searchCache = searchCache;
+    }
 
     @Autowired private MovieService movieService;
     @Autowired private SeriesService seriesService;
@@ -110,25 +119,29 @@ public class SearchService {
     /** um filme ou uma série antes de saber se já está no banco */
     record Titulo(Long tmdbId, String nome, Integer ano, String posterPath, String overview, Double nota) {}
 
-    /** um resultado em montagem: `fonte` é o Titulo, o PersonSummaryDTO, a Franchise ou o GenreSearchResultDTO */
-    private record Achado(Type tipo, Object chave, Object fonte, double nota, Related via) {}
+    /** um resultado em montagem: `nota` é a relevância textual (0..1); `pontuacao` combina texto e destaque para ordenar */
+    private record Achado(Type tipo, Object chave, Object fonte, double nota, double pontuacao, Related via) {}
 
-    /** o que uma busca juntou, sem repetir: o mesmo resultado por dois caminhos fica com a maior nota */
+    private record GrupoRanqueado(Group grupo, double pontuacao) {}
+
+    /** o que uma busca juntou, sem repetir: o mesmo resultado por dois caminhos fica com a maior pontuação */
     private static final class Achados {
         private final Map<String, Achado> porChave = new LinkedHashMap<>();
 
-        void adicionar(Type tipo, Object chave, Object fonte, double nota, Related via) {
-            Achado novo = new Achado(tipo, chave, fonte, nota, via);
+        void adicionar(Type tipo, Object chave, Object fonte, double nota, double pontuacao, Related via) {
+            Achado novo = new Achado(tipo, chave, fonte, nota, pontuacao, via);
             // a fonte que chegou primeiro fica (a busca do TMDB traz a sinopse; a filmografia, não)
             porChave.merge(tipo + ":" + chave, novo,
-                    (antigo, n) -> n.nota() > antigo.nota() ? new Achado(tipo, chave, antigo.fonte(), n.nota(), n.via()) : antigo);
+                    (antigo, n) -> n.pontuacao() > antigo.pontuacao()
+                            ? new Achado(tipo, chave, antigo.fonte(), n.nota(), n.pontuacao(), n.via())
+                            : antigo);
         }
 
-        /** do tipo, que valem aparecer, da maior para a menor nota (o empate mantém a ordem de chegada) */
+        /** do tipo, que valem aparecer, da maior para a menor pontuação (o empate mantém a ordem de chegada) */
         List<Achado> doTipo(Type tipo) {
             return porChave.values().stream()
                     .filter(a -> a.tipo() == tipo && (a.via() != null || a.nota() >= Relevancia.MINIMA))
-                    .sorted(Comparator.comparingDouble(Achado::nota).reversed())
+                    .sorted(Comparator.comparingDouble(Achado::pontuacao).reversed())
                     .toList();
         }
 
@@ -137,8 +150,8 @@ public class SearchService {
             return doTipo.isEmpty() ? null : doTipo.getFirst();
         }
 
-        double melhorNota() {
-            return porChave.values().stream().mapToDouble(Achado::nota).max().orElse(0);
+        double melhorPontuacao() {
+            return porChave.values().stream().mapToDouble(Achado::pontuacao).max().orElse(0);
         }
     }
 
@@ -154,9 +167,9 @@ public class SearchService {
         int porGrupo = limite == null ? LIMITE_PADRAO : Math.clamp(limite, 1, LIMITE_MAX);
 
         String chave = normalizado + "|" + porGrupo;
-        EmCache emCache = cache.get(chave);
-        if (emCache != null && emCache.em().plus(VALIDADE).isAfter(Instant.now())) {
-            return new GlobalSearchDTO(busca, emCache.grupos());
+        Optional<List<Group>> emCache = buscarNoCache(chave);
+        if (emCache.isPresent()) {
+            return new GlobalSearchDTO(busca, emCache.get());
         }
 
         Falhas falhas = new Falhas();
@@ -165,8 +178,26 @@ public class SearchService {
         if (grupos.isEmpty() && falhas.fontes.containsAll(List.of("filmes", "séries", "pessoas"))) {
             throw new ServicoIndisponivelException("A busca está indisponível agora. Tente de novo em instantes.");
         }
-        if (falhas.fontes.isEmpty()) CacheLimitado.guardar(cache, chave, new EmCache(grupos, Instant.now()));
+        if (falhas.fontes.isEmpty()) guardarNoCache(chave, grupos);
         return new GlobalSearchDTO(busca, grupos);
+    }
+
+    // fail-open: se um cache compartilhado futuro (ex.: Redis) ficar fora do ar, a busca segue sem falhar
+    private Optional<List<Group>> buscarNoCache(String chave) {
+        try {
+            return searchCache.buscar(chave);
+        } catch (Exception e) {
+            log.warn("Falha ao ler cache da busca: {}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private void guardarNoCache(String chave, List<Group> grupos) {
+        try {
+            searchCache.guardar(chave, grupos, VALIDADE);
+        } catch (Exception e) {
+            log.warn("Falha ao gravar cache da busca: {}", e.getMessage());
+        }
     }
 
     private List<Group> buscar(String busca, int porGrupo, Falhas falhas) {
@@ -176,6 +207,9 @@ public class SearchService {
         // todos os nomes conhecidos de cada título, para dizer por qual deles a busca o achou
         Map<Long, List<String>> nomesDosFilmes = new HashMap<>();
         Map<Long, List<String>> nomesDasSeries = new HashMap<>();
+        // votos do TMDB por título, preservados quando o mesmo item também vem do catálogo local
+        Map<Long, Integer> votosDosFilmes = new HashMap<>();
+        Map<Long, Integer> votosDasSeries = new HashMap<>();
 
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<List<TmdbMovieSummaryDTO>> filmesTmdb = executor.submit(() -> movieService.pesquisarNoTmdb(busca));
@@ -190,21 +224,26 @@ public class SearchService {
             List<Series> seriesLocais = seguro(falhas, "séries do catálogo", () -> seriesRepository.buscarPorNome(busca, CANDIDATOS_LOCAIS));
 
             for (Franchise franquia : franquias) {
-                achados.adicionar(Type.FRANCHISE, franquia.getId(), franquia, FranchiseService.relevancia(busca, franquia), null);
+                double nota = FranchiseService.relevancia(busca, franquia);
+                achados.adicionar(Type.FRANCHISE, franquia.getId(), franquia, nota,
+                        pontuar(nota, destaqueFranquia(franquia)), null);
             }
             for (Object[] linha : generos) {
                 GenreSearchResultDTO genero = new GenreSearchResultDTO((String) linha[0],
                         ((Number) linha[1]).longValue(), ((Number) linha[2]).longValue());
-                achados.adicionar(Type.GENRE, genero.name(), genero, Relevancia.pontuar(busca, genero.name()), null);
+                double nota = Relevancia.pontuar(busca, genero.name());
+                achados.adicionar(Type.GENRE, genero.name(), genero, nota,
+                        pontuar(nota, destaqueGenero(genero)), null);
             }
 
             for (TmdbMovieSummaryDTO filme : esperar(falhas, "filmes", filmesTmdb)) {
                 if (filme.getId() == null) continue;
                 nomes(nomesDosFilmes, filme.getId(), filme.titulos());
+                votosDosFilmes.put(filme.getId(), filme.getVoteCount());
                 double nota = Math.max(PISO_TMDB, Relevancia.pontuar(busca, filme.titulos()));
                 achados.adicionar(Type.MOVIE, filme.getId(), new Titulo(filme.getId(), filme.getTitle(),
                         MovieSearchResultDTO.ano(filme.getReleaseDate()), filme.getPosterPath(), filme.getOverview(),
-                        filme.getVoteAverage()), nota, null);
+                        filme.getVoteAverage()), nota, pontuar(nota, destaqueFilme(filme.getVoteCount())), null);
             }
             // os do catálogo podem ter batido por um nome em outra língua (a consulta procura neles também)
             Map<Long, List<String>> outrosDosFilmes = titulosAlternativos.conhecidos(TitulosAlternativos.Tipo.FILME,
@@ -212,29 +251,38 @@ public class SearchService {
             for (Movie filme : filmesLocais) {
                 filmesNoBanco.put(filme.getTmdbId(), filme);
                 List<String> nomes = nomes(nomesDosFilmes, filme.getTmdbId(), comOutros(filme.getTitle(), outrosDosFilmes.get(filme.getTmdbId())));
-                achados.adicionar(Type.MOVIE, filme.getTmdbId(), titulo(filme), Relevancia.pontuar(busca, nomes), null);
+                double nota = Relevancia.pontuar(busca, nomes);
+                int votos = votosDosFilmes.getOrDefault(filme.getTmdbId(), 0);
+                achados.adicionar(Type.MOVIE, filme.getTmdbId(), titulo(filme), nota,
+                        pontuar(nota, destaqueFilme(votos)), null);
             }
 
             for (TmdbTvSummaryDTO serie : esperar(falhas, "séries", seriesTmdb)) {
                 if (serie.getId() == null) continue;
                 nomes(nomesDasSeries, serie.getId(), serie.titulos());
+                votosDasSeries.put(serie.getId(), serie.getVoteCount());
                 double nota = Math.max(PISO_TMDB, Relevancia.pontuar(busca, serie.titulos()));
                 String sinopse = serie.getOverview() == null || serie.getOverview().isBlank() ? null : serie.getOverview();
                 achados.adicionar(Type.SERIES, serie.getId(), new Titulo(serie.getId(), serie.getName(),
                         SeriesSearchResultDTO.ano(serie.getFirstAirDate()), serie.getPosterPath(), sinopse,
-                        serie.getVoteAverage()), nota, null);
+                        serie.getVoteAverage()), nota, pontuar(nota, destaqueSerie(serie.getVoteCount())), null);
             }
             Map<Long, List<String>> outrosDasSeries = titulosAlternativos.conhecidos(TitulosAlternativos.Tipo.SERIE,
                     seriesLocais.stream().map(Series::getTmdbId).toList());
             for (Series serie : seriesLocais) {
                 seriesNoBanco.put(serie.getTmdbId(), serie);
                 List<String> nomes = nomes(nomesDasSeries, serie.getTmdbId(), comOutros(serie.getName(), outrosDasSeries.get(serie.getTmdbId())));
-                achados.adicionar(Type.SERIES, serie.getTmdbId(), titulo(serie), Relevancia.pontuar(busca, nomes), null);
+                double nota = Relevancia.pontuar(busca, nomes);
+                int votos = votosDasSeries.getOrDefault(serie.getTmdbId(), 0);
+                achados.adicionar(Type.SERIES, serie.getTmdbId(), titulo(serie), nota,
+                        pontuar(nota, destaqueSerie(votos)), null);
             }
 
             // pessoas não têm título original: sem piso, quem só lembra o nome de longe fica de fora
             for (PersonSummaryDTO pessoa : esperar(falhas, "pessoas", pessoas)) {
-                achados.adicionar(Type.PERSON, pessoa.getTmdbId(), pessoa, Relevancia.pontuar(busca, pessoa.getName()), null);
+                double nota = Relevancia.pontuarPessoa(busca, pessoa.getName());
+                achados.adicionar(Type.PERSON, pessoa.getTmdbId(), pessoa, nota,
+                        pontuar(nota, destaquePessoa(pessoa)), null);
             }
         }
 
@@ -250,7 +298,7 @@ public class SearchService {
         List<Achado> franquias = limitar(achados.doTipo(Type.FRANCHISE), Math.min(porGrupo, FRANQUIAS_MAX));
         Map<Long, FranchiseSummaryDTO> resumos = resumos(franquias);
 
-        List<Group> grupos = new ArrayList<>();
+        List<GrupoRanqueado> grupos = new ArrayList<>();
         adicionarGrupo(grupos, Type.FRANCHISE, franquias, a -> resumos.get(((Franchise) a.fonte()).getId()));
         adicionarGrupo(grupos, Type.MOVIE, filmes, a -> filme((Titulo) a.fonte(), filmesNoBanco.get((Long) a.chave()),
                 outroNome(busca, a, nomesDosFilmes)));
@@ -258,9 +306,9 @@ public class SearchService {
                 outroNome(busca, a, nomesDasSeries)));
         adicionarGrupo(grupos, Type.PERSON, limitar(achados.doTipo(Type.PERSON), porGrupo), Achado::fonte);
         adicionarGrupo(grupos, Type.GENRE, limitar(achados.doTipo(Type.GENRE), Math.min(porGrupo, GENEROS_MAX)), Achado::fonte);
-        grupos.sort(Comparator.comparingLong((Group g) -> -Math.round(g.relevance() * 1000))
-                .thenComparingInt(g -> PRIORIDADE.indexOf(g.type())));
-        return grupos;
+        grupos.sort(Comparator.comparingLong((GrupoRanqueado g) -> -Math.round(g.pontuacao() * 1000))
+                .thenComparingInt(g -> PRIORIDADE.indexOf(g.grupo().type())));
+        return grupos.stream().map(GrupoRanqueado::grupo).toList();
     }
 
     /**
@@ -268,7 +316,7 @@ public class SearchService {
      * as séries). As duas consultas ao TMDB têm cache e correm em paralelo.
      */
     private void relacionar(Achados achados, int porGrupo, Falhas falhas) {
-        double topo = achados.melhorNota();
+        double topo = achados.melhorPontuacao();
         Achado pessoa = principal(achados.melhor(Type.PERSON), topo);
         Achado franquia = principal(achados.melhor(Type.FRANCHISE), topo);
         if (pessoa == null && franquia == null) return;
@@ -295,13 +343,46 @@ public class SearchService {
     }
 
     /** só expande quem bateu com o termo e está perto do melhor resultado */
-    private static Achado principal(Achado achado, double topo) {
+    private static Achado principal(Achado achado, double topoPontuacao) {
         if (achado == null || achado.via() != null) return null;
-        return achado.nota() >= EXPANSAO_MINIMA && achado.nota() >= topo - EXPANSAO_FOLGA ? achado : null;
+        return achado.nota() >= EXPANSAO_MINIMA && achado.pontuacao() >= topoPontuacao - EXPANSAO_FOLGA ? achado : null;
     }
 
     private static double relacionado(double notaDeQuemTrouxe, int posicao) {
         return notaDeQuemTrouxe * RELACIONADO - posicao * DEGRAU_RELACIONADO;
+    }
+
+    /** combina a nota textual (0..1) com o destaque normalizado (0..1): destaque escala com a qualidade textual */
+    static double pontuar(double nota, double destaque) {
+        if (nota <= 0) return 0;
+        return nota * (1.0 + PESO_DESTAQUE * Math.clamp(destaque, 0.0, 1.0));
+    }
+
+    static double destaqueFilme(int voteCount) {
+        if (voteCount <= 0) return 0;
+        return Math.min(1.0, Math.log10(1.0 + voteCount / 50.0) / 2.48);
+    }
+
+    static double destaqueSerie(int voteCount) {
+        if (voteCount <= 0) return 0;
+        return Math.min(1.0, Math.log10(1.0 + voteCount / 40.0) / 2.40);
+    }
+
+    static double destaquePessoa(PersonSummaryDTO pessoa) {
+        if (pessoa == null) return 0;
+        double popNorm = Math.min(1.0, Math.log10(1.0 + Math.max(0.0, pessoa.getPopularity())) / 1.7);
+        double obras = Math.min(3, pessoa.getKnownFor() == null ? 0 : pessoa.getKnownFor().size()) / 3.0;
+        double foto = pessoa.getProfilePath() != null && !pessoa.getProfilePath().isBlank() ? 1.0 : 0.0;
+        return 0.75 * popNorm + 0.20 * obras + 0.05 * foto;
+    }
+
+    static double destaqueFranquia(Franchise franquia) {
+        return FranchiseService.tipoNoCatalogo(franquia) == CatalogoDeFranquias.Tipo.SAGA ? 0.90 : 1.0;
+    }
+
+    static double destaqueGenero(GenreSearchResultDTO genero) {
+        long total = Math.max(0, genero.movies() + genero.series());
+        return total == 0 ? 0.0 : Math.min(1.0, Math.log10(1.0 + total) / 2.5);
     }
 
     /** o que dirigiu e onde atuou, na ordem da página da pessoa: quem dirige, os dirigidos primeiro */
@@ -319,10 +400,11 @@ public class SearchService {
             for (TmdbPersonCreditDTO credito : lista.getValue()) {
                 if (vistos.size() >= limite) return;
                 if (credito.getId() == null || !vistos.add(credito.getId())) continue;
+                double notaRel = relacionado(achado.nota(), vistos.size());
                 achados.adicionar(Type.MOVIE, credito.getId(), new Titulo(credito.getId(), credito.getTitle(),
                                 MovieSearchResultDTO.ano(credito.getReleaseDate()), credito.getPosterPath(), null,
                                 credito.getVoteAverage()),
-                        relacionado(achado.nota(), vistos.size()), new Related(lista.getKey(), pessoa.getName()));
+                        notaRel, notaRel, new Related(lista.getKey(), pessoa.getName()));
             }
         }
     }
@@ -332,9 +414,10 @@ public class SearchService {
         int posicao = 0;
         for (TmdbCollectionDetailDTO.Part filme : filmes) {
             if (posicao >= limite) return;
+            double notaRel = relacionado(achado.nota(), posicao++);
             achados.adicionar(Type.MOVIE, filme.getId(), new Titulo(filme.getId(), filme.getTitle(),
                             MovieSearchResultDTO.ano(filme.getReleaseDate()), filme.getPosterPath(), null, filme.getVoteAverage()),
-                    relacionado(achado.nota(), posicao++), new Related("FRANCHISE", nome));
+                    notaRel, notaRel, new Related("FRANCHISE", nome));
         }
     }
 
@@ -343,9 +426,10 @@ public class SearchService {
         int posicao = 0;
         for (FranchiseService.SerieDaFranquia serie : series) {
             if (posicao >= limite) return;
+            double notaRel = relacionado(achado.nota(), posicao++);
             achados.adicionar(Type.SERIES, serie.tmdbId(), new Titulo(serie.tmdbId(), serie.nome(),
                             SeriesSearchResultDTO.ano(serie.estreia()), serie.posterPath(), null, null),
-                    relacionado(achado.nota(), posicao++), new Related("FRANCHISE", nome));
+                    notaRel, notaRel, new Related("FRANCHISE", nome));
         }
     }
 
@@ -359,7 +443,8 @@ public class SearchService {
             Movie local = noBanco.get((Long) filme.chave());
             Franchise franquia = local == null ? null : local.getFranchise();
             if (franquia == null || franquia.getSlug() == null || !franchiseService.catalogada(franquia)) continue;
-            achados.adicionar(Type.FRANCHISE, franquia.getId(), franquia, filme.nota() * RELACIONADO,
+            double notaRel = filme.nota() * RELACIONADO;
+            achados.adicionar(Type.FRANCHISE, franquia.getId(), franquia, notaRel, notaRel,
                     new Related("MOVIE", local.getTitle()));
         }
     }
@@ -392,14 +477,20 @@ public class SearchService {
         }
     }
 
-    private static void adicionarGrupo(List<Group> grupos, Type tipo, List<Achado> achados,
+    private static void adicionarGrupo(List<GrupoRanqueado> grupos, Type tipo, List<Achado> achados,
                                        Function<Achado, Object> item) {
         List<Hit> resultados = new ArrayList<>();
+        double melhorPontuacao = 0;
         for (Achado achado : achados) {
             Object dto = item.apply(achado);
-            if (dto != null) resultados.add(new Hit(arredondar(achado.nota()), achado.via(), dto));
+            if (dto != null) {
+                if (resultados.isEmpty()) melhorPontuacao = achado.pontuacao();
+                resultados.add(new Hit(arredondar(achado.nota()), achado.via(), dto));
+            }
         }
-        if (!resultados.isEmpty()) grupos.add(new Group(tipo, resultados.getFirst().relevance(), resultados));
+        if (!resultados.isEmpty()) {
+            grupos.add(new GrupoRanqueado(new Group(tipo, resultados.getFirst().relevance(), resultados), melhorPontuacao));
+        }
     }
 
     private static MovieSearchResultDTO filme(Titulo titulo, Movie local, String outroNome) {

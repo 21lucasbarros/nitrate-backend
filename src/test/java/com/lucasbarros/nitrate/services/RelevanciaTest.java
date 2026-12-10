@@ -122,4 +122,30 @@ class RelevanciaTest {
         assertEquals(Relevancia.EXATO, Relevancia.pontuar("duna", Arrays.asList(null, "Duna")));
         assertEquals(0, Relevancia.pontuar("  ", "Duna"));
     }
+
+    @Test
+    void pontuarPessoaValorizaSobrenomeENomeInvertido() {
+        double exato = Relevancia.pontuarPessoa("Martin Scorsese", "Martin Scorsese");
+        double invertido = Relevancia.pontuarPessoa("Scorsese Martin", "Martin Scorsese");
+        double sobrenome = Relevancia.pontuarPessoa("Scorsese", "Martin Scorsese");
+        double sobrenomeComposto = Relevancia.pontuarPessoa("De Niro", "Robert De Niro");
+        double primeiroNome = Relevancia.pontuarPessoa("Martin", "Martin Scorsese");
+        double prefixoSobrenome = Relevancia.pontuarPessoa("scors", "Martin Scorsese");
+        double tituloComecaCom = Relevancia.pontuar("Scorsese", "Scorsese Shorts");
+
+        assertEquals(Relevancia.EXATO, exato);
+        assertEquals(Relevancia.NOME_INVERTIDO, invertido);
+        assertTrue(sobrenome >= Relevancia.SOBRENOME && sobrenome < Relevancia.EXATO, "sobrenome: " + sobrenome);
+        assertTrue(sobrenomeComposto >= Relevancia.SOBRENOME && sobrenomeComposto < Relevancia.EXATO, "composto: " + sobrenomeComposto);
+        assertTrue(sobrenome > tituloComecaCom, "sobrenome (" + sobrenome + ") deve superar título parcial (" + tituloComecaCom + ")");
+        assertTrue(sobrenome > primeiroNome, "sobrenome (" + sobrenome + ") deve superar primeiro nome (" + primeiroNome + ")");
+        assertTrue(primeiroNome >= Relevancia.PRIMEIRO_NOME && primeiroNome < Relevancia.SOBRENOME);
+        assertTrue(prefixoSobrenome >= Relevancia.PREFIXO && prefixoSobrenome < Relevancia.PALAVRAS);
+    }
+
+    @Test
+    void pontuarPessoaSobrenomeVencePrimeiroNomeParaMesmoTermo() {
+        assertTrue(Relevancia.pontuarPessoa("Nolan", "Christopher Nolan")
+                > Relevancia.pontuarPessoa("Nolan", "Nolan North"));
+    }
 }

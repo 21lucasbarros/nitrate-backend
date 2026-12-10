@@ -366,8 +366,10 @@ public class UserResource {
 
     // literal: tem prioridade sobre /{username} ("search" é um nome reservado no cadastro)
     @GetMapping("/search")
-    public List<UserSummaryDTO> pesquisar(@RequestParam(defaultValue = "") String q) {
-        return socialService.pesquisarUsuarios(Normalizer.normalize(q, Normalizer.Form.NFC));
+    public List<UserSummaryDTO> pesquisar(@AuthenticationPrincipal CustomUserDetails principal,
+                                          @RequestParam(defaultValue = "") String q) {
+        return socialService.pesquisarUsuarios(Normalizer.normalize(q, Normalizer.Form.NFC),
+                principal == null ? null : principal.getUser());
     }
 
     // rota pública; com token, diz também se quem vê segue o perfil

@@ -204,6 +204,20 @@ class FranchiseServiceTest {
         assertEquals("Toy Story", new FranchiseService.Saga(franquia(2L, "Toy Story: Coleção"), new TmdbCollectionDetailDTO(), List.of()).nome());
     }
 
+    @Test
+    void relevanciaDiferenciaNomePrincipalDeApelido() {
+        Franchise xmen = franquia(10L, "X-Men");
+        xmen.setTmdbCollectionId(748L);
+        Franchise bond = franquia(11L, "007");
+        bond.setTmdbCollectionId(645L);
+
+        assertEquals(Relevancia.EXATO, FranchiseService.relevancia("X-Men", xmen));
+        assertEquals(Relevancia.EXATO, FranchiseService.relevancia("James Bond", bond));
+        assertEquals(FranchiseService.LIMITE_APELIDO, FranchiseService.relevancia("Logan", xmen));
+        assertTrue(FranchiseService.relevancia("Logan", xmen) < Relevancia.EXATO);
+        assertTrue(FranchiseService.relevancia("Logan", xmen) >= Relevancia.MINIMA);
+    }
+
     private static TmdbCollectionDetailDTO.Part filme(long tmdbId) {
         TmdbCollectionDetailDTO.Part filme = new TmdbCollectionDetailDTO.Part();
         filme.setId(tmdbId);

@@ -770,23 +770,60 @@ public class FranchiseService implements ApplicationRunner {
     }
 
     private static final int MAX_RESULTADOS = 3;
+    private static final int MAX_RESULTADOS_BUSCA = 30;
     private static final int TERMO_MIN = 2;
     // candidatas que o banco devolve para a nota final escolher as melhores
     private static final int CANDIDATAS = 10;
+
     /**
      * Franquias pelo nome, sem acento nem caixa e tolerando erro de digitação (V7): primeiro a de nome
      * igual ("james bond"), depois as que começam com o termo, depois as que o têm como palavras inteiras
      * (ver Relevancia). A busca global usa as candidatas e a nota direto.
      */
     public List<FranchiseSummaryDTO> pesquisar(String termo) {
-        record Achada(Franchise franquia, double nota) {}
+        return pesquisar(termo, null, null);
+    }
+
+    public List<FranchiseSummaryDTO> pesquisar(String termo, Integer limite, String categoria) {
+        int max = limite == null ? MAX_RESULTADOS : Math.clamp(limite, 1, MAX_RESULTADOS_BUSCA);
+        CatalogoDeFranquias.Categoria filtroCategoria = parseCategoria(categoria);
+        if (categoria != null && !categoria.isBlank() && filtroCategoria == null) return List.of();
+
+        record Achada(Franchise franquia, double nota, boolean saga) {}
         List<Achada> achadas = new ArrayList<>();
-        for (Franchise franquia : candidatas(termo)) {
+        for (Franchise franquia : candidatas(termo, Math.max(CANDIDATAS, max * 2))) {
+            if (filtroCategoria != null && doCatalogo(franquia).map(Entrada::categoria).orElse(null) != filtroCategoria) {
+                continue;
+            }
             double nota = relevancia(termo, franquia);
-            if (nota >= Relevancia.MINIMA) achadas.add(new Achada(franquia, nota));
+            if (nota >= Relevancia.MINIMA) {
+                achadas.add(new Achada(franquia, nota, tipoNoCatalogo(franquia) == CatalogoDeFranquias.Tipo.SAGA));
+            }
         }
-        achadas.sort(Comparator.comparingDouble(Achada::nota).reversed());
-        return achadas.stream().limit(MAX_RESULTADOS).map(a -> resumo(a.franquia())).toList();
+        achadas.sort(Comparator.comparingDouble(Achada::nota).reversed()
+                .thenComparing(Achada::saga)
+                .thenComparingInt(a -> nomeDeExibicao(a.franquia().getName()).length()));
+
+        List<Franchise> escolhidas = achadas.stream().limit(max).map(Achada::franquia).toList();
+        if (escolhidas.isEmpty()) return List.of();
+
+        // resumos em paralelo (coleções já ficam em cache) preservando a ordem por relevância
+        Map<Long, FranchiseSummaryDTO> resumos = new ConcurrentHashMap<>();
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (Franchise franquia : escolhidas) {
+                executor.submit(() -> resumos.put(franquia.getId(), resumo(franquia)));
+            }
+        }
+        return escolhidas.stream().map(f -> resumos.get(f.getId())).filter(Objects::nonNull).toList();
+    }
+
+    private static CatalogoDeFranquias.Categoria parseCategoria(String categoria) {
+        if (categoria == null || categoria.isBlank()) return null;
+        try {
+            return CatalogoDeFranquias.Categoria.valueOf(categoria.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /**
@@ -795,9 +832,13 @@ public class FranchiseService implements ApplicationRunner {
      * TMDB vira franquia, até a de um filme só.
      */
     public List<Franchise> candidatas(String termo) {
+        return candidatas(termo, CANDIDATAS);
+    }
+
+    private List<Franchise> candidatas(String termo, int limiteBanco) {
         if (paraComparar(termo).length() < TERMO_MIN) return List.of();
         Map<Long, Franchise> candidatas = new LinkedHashMap<>();
-        franchiseRepository.buscarPorNome(termo.trim(), CANDIDATAS).stream()
+        franchiseRepository.buscarPorNome(termo.trim(), limiteBanco).stream()
                 .filter(this::catalogada)
                 .forEach(f -> candidatas.put(f.getId(), f));
         // "fast and furious", "ghostbusters": o nome original e os apelidos ("thor" → MCU) só o catálogo tem
@@ -811,13 +852,24 @@ public class FranchiseService implements ApplicationRunner {
         return List.copyOf(candidatas.values());
     }
 
+    // apelidos ("Logan" → X-Men, "Thor" → MCU) acham a franquia, mas ficam abaixo de um filme com o nome exato
+    static final double LIMITE_APELIDO = 0.92;
+
     /** a nota pelo nome que a página mostra ("Toy Story", sem o "Coleção" do TMDB) e pelos do catálogo (original e apelidos) */
     public static double relevancia(String termo, Franchise franquia) {
         Optional<Entrada> entrada = CATALOGO.porPrincipal(franquia.getTmdbCollectionId());
-        if (entrada.isEmpty()) return Relevancia.pontuar(termo, nomeDeExibicao(franquia.getName()));
-        List<String> nomes = new ArrayList<>(entrada.get().nomesNaBusca());
-        nomes.add(nomeDeExibicao(franquia.getName()));
-        return Relevancia.pontuar(termo, nomes);
+        String exibicao = nomeDeExibicao(franquia.getName());
+        if (entrada.isEmpty()) return Relevancia.pontuar(termo, exibicao);
+        Entrada e = entrada.get();
+        double primaria = Relevancia.pontuar(termo, e.nome(), e.nomeOriginal(), exibicao);
+        if (e.apelidos().isEmpty()) return primaria;
+        double apelido = Math.min(Relevancia.pontuar(termo, e.apelidos()), LIMITE_APELIDO);
+        return Math.max(primaria, apelido);
+    }
+
+    /** o tipo da franquia no catálogo (UNIVERSO, FRANQUIA, SAGA), ou nulo fora dele */
+    public static CatalogoDeFranquias.Tipo tipoNoCatalogo(Franchise franquia) {
+        return CATALOGO.porPrincipal(franquia.getTmdbCollectionId()).map(Entrada::tipo).orElse(null);
     }
 
     /** a franquia como aparece nos resultados: pôster da coleção, quantos filmes e de quando a quando */

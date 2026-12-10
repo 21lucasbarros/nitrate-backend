@@ -114,15 +114,24 @@ public class SocialService {
 
     @Transactional(readOnly = true)
     public List<UserSummaryDTO> pesquisarUsuarios(String termo) {
-        String limpo = termo == null ? "" : termo.toLowerCase().trim().replaceFirst("^@", "");
-        if (limpo.length() < 2) return List.of();
-        if (limpo.length() > BUSCA_TERMO_MAX) limpo = limpo.substring(0, BUSCA_TERMO_MAX);
-        // o termo já vai como parâmetro (sem SQL injection), mas % e _ ainda seriam curingas do LIKE:
-        // "%" listaria todo mundo e "_" casaria qualquer letra. Escapados, valem como texto literal.
-        String literal = limpo.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-        List<UserSummaryDTO> dtos = new ArrayList<>();
-        userRepository.pesquisar(literal, PageRequest.of(0, BUSCA_MAX)).forEach(u -> dtos.add(new UserSummaryDTO(u)));
-        return dtos;
+        return pesquisarUsuarios(termo, null);
+    }
+
+    /**
+     * Busca perfis por @ ou nome, ignorando acentos e caixa (e tolerando pequenas variações de
+     * escrita). Quando quem busca está autenticado, exclui bloqueios nos dois sentidos.
+     */
+    @Transactional(readOnly = true)
+    public List<UserSummaryDTO> pesquisarUsuarios(String termo, User quemBusca) {
+        String semArroba = termo == null ? "" : termo.trim().replaceFirst("^@", "");
+        String normalizado = BuscaTolerante.normalizar(semArroba);
+        if (normalizado.length() < 2) return List.of();
+        if (normalizado.length() > BUSCA_TERMO_MAX) normalizado = normalizado.substring(0, BUSCA_TERMO_MAX).trim();
+        if (normalizado.length() < 2) return List.of();
+        List<User> encontrados = quemBusca == null || quemBusca.getId() == null
+                ? userRepository.pesquisar(normalizado, BUSCA_MAX)
+                : userRepository.pesquisarSemBloqueados(normalizado, quemBusca.getId(), BUSCA_MAX);
+        return encontrados.stream().map(UserSummaryDTO::new).toList();
     }
 
     /**
