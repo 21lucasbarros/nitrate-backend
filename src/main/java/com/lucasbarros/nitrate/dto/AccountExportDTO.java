@@ -31,7 +31,11 @@ public record AccountExportDTO(
         List<Badge> badges,
         Taste tasteProfile,
         List<Film> dismissedRecommendations,
-        List<Collaboration> collaborations) {
+        List<Collaboration> collaborations,
+        List<FilmPoster> posters) {
+
+    /** o pôster que a pessoa escolheu para um filme no perfil (caminho do TMDB) */
+    public record FilmPoster(Film film, String posterPath) {}
 
     public record Show(String name, Integer firstAirYear, Long tmdbId) {}
 

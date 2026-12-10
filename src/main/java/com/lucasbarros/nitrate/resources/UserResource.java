@@ -8,6 +8,8 @@ import com.lucasbarros.nitrate.dto.AchievementVisibilityDTO;
 import com.lucasbarros.nitrate.dto.RelicsVisibilityDTO;
 import com.lucasbarros.nitrate.dto.PersonProgressDTO;
 import com.lucasbarros.nitrate.dto.AccountExportDTO;
+import com.lucasbarros.nitrate.dto.MoviePosterDTO;
+import com.lucasbarros.nitrate.dto.MoviePosterRequestDTO;
 import com.lucasbarros.nitrate.dto.AuthResponseDTO;
 import com.lucasbarros.nitrate.dto.EmailChangeDTO;
 import com.lucasbarros.nitrate.dto.FavoritePeopleDTO;
@@ -44,6 +46,7 @@ import com.lucasbarros.nitrate.services.AchievementService;
 import com.lucasbarros.nitrate.services.AvatarService;
 import com.lucasbarros.nitrate.services.BlockService;
 import com.lucasbarros.nitrate.services.FavoritePeopleService;
+import com.lucasbarros.nitrate.services.MoviePosterService;
 import com.lucasbarros.nitrate.services.FriendsService;
 import com.lucasbarros.nitrate.services.ListSocialService;
 import com.lucasbarros.nitrate.services.MovieListService;
@@ -108,6 +111,9 @@ public class UserResource {
 
     @Autowired
     private FavoritePeopleService favoritePeopleService;
+
+    @Autowired
+    private MoviePosterService moviePosterService;
 
     @Autowired
     private AvatarService avatarService;
@@ -296,6 +302,14 @@ public class UserResource {
     public List<MovieDTO> definirFavoritos(@AuthenticationPrincipal CustomUserDetails principal,
                                            @RequestBody FavoritesRequestDTO request) {
         return socialService.definirFavoritos(principal.getUser(), request.movieIds());
+    }
+
+    // o pôster do filme no meu perfil (reviews, diário e favoritos), mesmo sem registro do filme
+    @PutMapping("/me/posters/{movieId}")
+    public MoviePosterDTO definirPoster(@AuthenticationPrincipal CustomUserDetails principal,
+                                        @PathVariable Long movieId,
+                                        @RequestBody MoviePosterRequestDTO request) {
+        return moviePosterService.definir(principal.getUser(), movieId, request.posterPath());
     }
 
     @PutMapping("/me/favorites/actors")

@@ -21,6 +21,7 @@ import com.lucasbarros.nitrate.repositories.ListLikeRepository;
 import com.lucasbarros.nitrate.repositories.ListSaveRepository;
 import com.lucasbarros.nitrate.repositories.FavoriteFilmRepository;
 import com.lucasbarros.nitrate.repositories.FavoritePersonRepository;
+import com.lucasbarros.nitrate.repositories.UserMoviePosterRepository;
 import com.lucasbarros.nitrate.repositories.FollowRepository;
 import com.lucasbarros.nitrate.repositories.ReportRepository;
 import com.lucasbarros.nitrate.repositories.UserBlockRepository;
@@ -96,6 +97,7 @@ public class AccountService {
     @Autowired private SeriesReviewCommentRepository seriesReviewCommentRepository;
     @Autowired private FavoriteFilmRepository favoriteFilmRepository;
     @Autowired private FavoritePersonRepository favoritePersonRepository;
+    @Autowired private UserMoviePosterRepository userMoviePosterRepository;
     @Autowired private FollowRepository followRepository;
     @Autowired private UserBlockRepository userBlockRepository;
     @Autowired private ReportRepository reportRepository;
@@ -272,6 +274,7 @@ public class AccountService {
         reviewCommentRepository.deleteAllInvolving(salvo);
         favoriteFilmRepository.deleteAllByUser(salvo);
         favoritePersonRepository.deleteAllByUser(salvo);
+        userMoviePosterRepository.deleteAllByUser(salvo);
         watchlistRepository.deleteAllByUser(salvo);
         dismissedRecommendationRepository.deleteAllByUser(salvo);
         reviewRepository.deleteAllByUser(salvo);
@@ -369,7 +372,10 @@ public class AccountService {
                 dismissedRecommendationRepository.findByUserOrderByCreatedAtDesc(u).stream()
                         .map(d -> filme(d.getMovie()))
                         .toList(),
-                colaboracoes(u));
+                colaboracoes(u),
+                userMoviePosterRepository.findByUser(u).stream()
+                        .map(p -> new AccountExportDTO.FilmPoster(filme(p.getMovie()), p.getPosterPath()))
+                        .toList());
     }
 
     private static AccountExportDTO.Taste gosto(TasteProfile t) {

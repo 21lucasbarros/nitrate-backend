@@ -26,7 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +54,7 @@ public class SocialService {
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private RateLimiter rateLimiter;
     @Autowired private BlockService blockService;
+    @Autowired private MoviePosterService moviePosterService;
 
     // idempotente: seguir quem já segue não faz nada
     @Transactional
@@ -156,9 +156,8 @@ public class SocialService {
         List<MovieDTO> dtos = new ArrayList<>();
         List<FavoriteFilm> favoritos = favoriteFilmRepository.findByUserOrderByPositionAsc(user);
         if (favoritos.isEmpty()) return dtos;
-        // o pôster que a pessoa escolheu nas reviews também vale nos favoritos dela
-        Map<Long, String> posteres = new HashMap<>();
-        reviewRepository.findPosteresEscolhidos(user).forEach(l -> posteres.put((Long) l[0], (String) l[1]));
+        // o pôster que a pessoa escolheu (numa review ou aqui nos favoritos) vale nos favoritos dela
+        Map<Long, String> posteres = moviePosterService.doUsuario(user);
         for (FavoriteFilm f : favoritos) {
             MovieDTO dto = new MovieDTO(f.getMovie());
             String poster = posteres.get(f.getMovie().getId());

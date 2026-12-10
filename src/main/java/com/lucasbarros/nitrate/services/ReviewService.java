@@ -39,6 +39,7 @@ public class ReviewService {
     @Autowired private AchievementService achievementService;
     @Autowired private ReviewCollaborationService collaborationService;
     @Autowired private PosterService posterService;
+    @Autowired private MoviePosterService moviePosterService;
 
     @Transactional
     public ReviewDTO criar(User user, ReviewRequestDTO request) {
@@ -240,16 +241,19 @@ public class ReviewService {
 
     /**
      * O pôster vale para o filme no perfil, e não para um registro só: muda em todos os registros
-     * da pessoa daquele filme. Sem `caminho` (nulo), não muda, e um registro novo segue os anteriores.
+     * da pessoa daquele filme (e na escolha guardada pelo MoviePosterService). Sem `caminho` (nulo),
+     * não muda, e um registro novo segue a escolha já feita (nos registros anteriores ou nos favoritos).
      */
     private void definirPoster(Review review, String caminho) {
         List<Review> registros = reviewRepository.findByUserAndMovieOrderByCreatedAtDesc(review.getUser(), review.getMovie());
         String poster;
         if (caminho == null) {
             if (review.getPosterPath() != null) return;
-            poster = registros.stream().map(Review::getPosterPath).filter(p -> p != null).findFirst().orElse(null);
+            poster = registros.stream().map(Review::getPosterPath).filter(p -> p != null).findFirst()
+                    .orElseGet(() -> moviePosterService.escolhido(review.getUser(), review.getMovie()));
         } else {
             poster = posterService.conferirFilme(review.getMovie(), caminho);
+            moviePosterService.guardar(review.getUser(), review.getMovie(), poster);
         }
         review.setPosterPath(poster);
         registros.forEach(r -> r.setPosterPath(poster));
