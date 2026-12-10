@@ -58,12 +58,16 @@ public class PersonService {
             return ids;
         }
 
-        /** só os já lançados: filme anunciado não dá para ter visto */
+        /**
+         * Os que contam no progresso e na conquista: só os já lançados (filme anunciado não dá para
+         * ter visto) e sem documentários, shows e clipes (ficam numa aba à parte e não são obrigatórios)
+         */
         public Set<Long> lancados() {
             String hoje = LocalDate.now().toString();
             Set<Long> ids = new LinkedHashSet<>();
             for (List<TmdbPersonCreditDTO> creditos : List.of(dirigidos, atuados)) {
                 for (TmdbPersonCreditDTO c : creditos) {
+                    if (PersonCreditDTO.ehDocumentario(c.getGenreIds())) continue;
                     String data = c.getReleaseDate();
                     if (data != null && !data.isEmpty() && data.compareTo(hoje) <= 0) ids.add(c.getId());
                 }

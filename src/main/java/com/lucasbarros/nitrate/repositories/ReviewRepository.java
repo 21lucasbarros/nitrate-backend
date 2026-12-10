@@ -123,6 +123,10 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     @Query("select distinct r.movie.tmdbId from Review r where r.user = :user and r.movie.tmdbId in :tmdbIds")
     List<Long> findTmdbIdsAssistidos(@Param("user") User user, @Param("tmdbIds") Collection<Long> tmdbIds);
 
+    // quais destes filmes (ids do Nitrate) a pessoa já registrou: quantos ela viu de uma lista
+    @Query("select distinct r.movie.id from Review r where r.user = :user and r.movie.id in :movieIds")
+    List<Long> findMovieIdsAssistidos(@Param("user") User user, @Param("movieIds") Collection<Long> movieIds);
+
     // os registros da pessoa nesses filmes, para as relíquias secretas.
     // Linhas: [Long tmdbId, Double nota, LocalDate watchedOn, Instant createdAt, Boolean rewatch]
     @Query("select r.movie.tmdbId, r.rating, r.watchedOn, r.createdAt, r.rewatch from Review r " +

@@ -14,6 +14,8 @@ import java.util.List;
  * `containsMovie` só vem preenchido em /users/me/lists?movieId=. Curtidas, comentários e se quem
  * vê curtiu ou salvou vêm onde a lista aparece para outras pessoas (perfil, página, home).
  * `official`: lista do Nitrate (da conta de sistema, criada pelo admin), com selo no front.
+ * `watchedByMe`: só na página da lista, para quem tem sessão e não é a dona: os ids dos filmes da
+ * lista que a pessoa já registrou (o front mostra quantos ela viu e marca os pôsteres).
  */
 public record MovieListDTO(
         Long id,
@@ -33,7 +35,8 @@ public record MovieListDTO(
         long likesCount,
         long commentsCount,
         Boolean likedByMe,
-        Boolean savedByMe) {
+        Boolean savedByMe,
+        List<Long> watchedByMe) {
 
     public static final int PREVIA = 5;
 
@@ -46,10 +49,18 @@ public record MovieListDTO(
     }
 
     public static MovieListDTO completa(MovieList lista, ListEngagementDTO engajamento) {
-        return de(lista, Integer.MAX_VALUE, null, engajamento);
+        return completa(lista, engajamento, null);
+    }
+
+    public static MovieListDTO completa(MovieList lista, ListEngagementDTO engajamento, List<Long> vistos) {
+        return de(lista, Integer.MAX_VALUE, null, engajamento, vistos);
     }
 
     private static MovieListDTO de(MovieList lista, int limite, Boolean contemFilme, ListEngagementDTO e) {
+        return de(lista, limite, contemFilme, e, null);
+    }
+
+    private static MovieListDTO de(MovieList lista, int limite, Boolean contemFilme, ListEngagementDTO e, List<Long> vistos) {
         List<MovieListEntry> recorte = lista.getEntries().stream().limit(limite).toList();
         List<ListItemDTO> itens = recorte.stream().map(ListItemDTO::de).toList();
         List<MovieDTO> filmes = recorte.stream()
@@ -62,6 +73,6 @@ public record MovieListDTO(
                 (int) lista.getEntries().stream().filter(MovieListEntry::isSeries).count(), filmes, itens, new UserSummaryDTO(lista.getUser()),
                 NitrateAccountService.ehConta(lista.getUser()),
                 lista.getCreatedAt(), lista.getUpdatedAt(), contemFilme,
-                e.likesCount(), e.commentsCount(), e.likedByMe(), e.savedByMe());
+                e.likesCount(), e.commentsCount(), e.likedByMe(), e.savedByMe(), vistos);
     }
 }

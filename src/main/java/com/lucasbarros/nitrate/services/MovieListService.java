@@ -14,6 +14,7 @@ import com.lucasbarros.nitrate.repositories.ListLikeRepository;
 import com.lucasbarros.nitrate.repositories.ListSaveRepository;
 import com.lucasbarros.nitrate.repositories.MovieListRepository;
 import com.lucasbarros.nitrate.repositories.MovieRepository;
+import com.lucasbarros.nitrate.repositories.ReviewRepository;
 import com.lucasbarros.nitrate.repositories.SeriesRepository;
 import com.lucasbarros.nitrate.repositories.UserRepository;
 import com.lucasbarros.nitrate.services.exceptions.ForbiddenException;
@@ -60,6 +61,7 @@ public class MovieListService implements ApplicationRunner {
     @Autowired private ListCommentRepository listCommentRepository;
     @Autowired private ListSaveRepository listSaveRepository;
     @Autowired private NitrateAccountService nitrateAccountService;
+    @Autowired private ReviewRepository reviewRepository;
 
     /** as listas do perfil: quem vê o próprio perfil vê também as privadas */
     @Transactional(readOnly = true)
@@ -100,7 +102,7 @@ public class MovieListService implements ApplicationRunner {
     @Transactional(readOnly = true)
     public MovieListDTO buscar(Long id, User quemVe) {
         MovieList lista = buscarVisivel(id, quemVe);
-        return MovieListDTO.completa(lista, engajamento(lista, quemVe));
+        return MovieListDTO.completa(lista, engajamento(lista, quemVe), vistos(lista, quemVe));
     }
 
     /** a página da lista: /u/{username}/lista/{slug} */
@@ -111,7 +113,7 @@ public class MovieListService implements ApplicationRunner {
                 // privada de outra pessoa: responde como se não existisse, para não revelar que ela existe
                 .filter(l -> l.isPublicList() || ehDono(l.getUser(), quemVe))
                 .orElseThrow(() -> new ResourceNotFoundException("Lista não encontrada: " + slug));
-        return MovieListDTO.completa(lista, engajamento(lista, quemVe));
+        return MovieListDTO.completa(lista, engajamento(lista, quemVe), vistos(lista, quemVe));
     }
 
     @Transactional
@@ -222,6 +224,19 @@ public class MovieListService implements ApplicationRunner {
                 contagens(listCommentRepository.contarPorLista(id)).getOrDefault(lista.getId(), 0L),
                 quemVe == null ? null : listLikeRepository.existsByListAndUser(lista, quemVe),
                 quemVe == null ? null : listSaveRepository.existsByListAndUser(lista, quemVe));
+    }
+
+    /**
+     * os filmes da lista que quem vê já registrou. Só para quem não é a dona: na própria lista a
+     * contagem não faz sentido (as listas do Nitrate, da conta de sistema, todo mundo vê)
+     */
+    private List<Long> vistos(MovieList lista, User quemVe) {
+        if (quemVe == null || ehDono(lista.getUser(), quemVe)) return null;
+        Set<Long> filmes = lista.getEntries().stream()
+                .filter(entrada -> !entrada.isSeries())
+                .map(entrada -> entrada.getMovie().getId())
+                .collect(Collectors.toSet());
+        return filmes.isEmpty() ? List.of() : reviewRepository.findMovieIdsAssistidos(quemVe, filmes);
     }
 
     /** a lista, se quem vê pode vê-la; privada de outra pessoa responde como inexistente */

@@ -61,7 +61,7 @@ public class PersonCreditDTO {
      * de clipes, ex.: "Michael Jackson's Vision"). Musicais e filmes sobre música vêm com drama,
      * comédia etc. e continuam sendo filmes.
      */
-    static boolean ehDocumentario(List<Integer> generos) {
+    public static boolean ehDocumentario(List<Integer> generos) {
         return generos.contains(DOCUMENTARIO) || generos.equals(List.of(MUSICA));
     }
 
