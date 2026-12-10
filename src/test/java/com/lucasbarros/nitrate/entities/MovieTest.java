@@ -20,22 +20,23 @@ class MovieTest {
 
     @Test
     void notaLiberaDuasSemanasAntesDaEstreia() {
-        Movie filme = estreandoEm(LocalDate.now().plusDays(Movie.DIAS_PRE_ESTREIA));
+        LocalDate hoje = LocalDate.now(Movie.FUSO);
+        Movie filme = estreandoEm(hoje.plusDays(Movie.DIAS_PRE_ESTREIA));
         // pré-estreia: dá nota, mas para o resto (calendário, recomendações) ainda não estreou
         assertTrue(filme.notaLiberada());
         assertFalse(filme.jaEstreou());
-        assertEquals(LocalDate.now(), filme.notaLiberadaEm());
+        assertEquals(hoje, filme.notaLiberadaEm());
     }
 
     @Test
     void maisDeDuasSemanasAntesAindaNao() {
-        Movie filme = estreandoEm(LocalDate.now().plusDays(Movie.DIAS_PRE_ESTREIA + 1));
+        Movie filme = estreandoEm(LocalDate.now(Movie.FUSO).plusDays(Movie.DIAS_PRE_ESTREIA + 1));
         assertFalse(filme.notaLiberada());
     }
 
     @Test
     void depoisDaEstreiaLiberada() {
-        Movie filme = estreandoEm(LocalDate.now().minusDays(1));
+        Movie filme = estreandoEm(LocalDate.now(Movie.FUSO).minusDays(1));
         assertTrue(filme.notaLiberada());
         assertTrue(filme.jaEstreou());
     }
@@ -51,7 +52,7 @@ class MovieTest {
         assertTrue(antigo.notaLiberada());
 
         Movie anoQueVem = new Movie();
-        anoQueVem.setReleaseYear(LocalDate.now().getYear() + 1);
+        anoQueVem.setReleaseYear(LocalDate.now(Movie.FUSO).getYear() + 1);
         assertFalse(anoQueVem.notaLiberada());
     }
 }

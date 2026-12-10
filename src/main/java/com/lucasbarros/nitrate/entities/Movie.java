@@ -4,8 +4,8 @@ import jakarta.persistence.*;
 import org.hibernate.annotations.BatchSize;
 
 import java.io.Serializable;
-import java.security.PrivateKey;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
 
 @Entity
@@ -192,11 +192,18 @@ public class Movie implements Serializable {
         this.releaseDate = releaseDate;
     }
 
+    // fuso do Brasil: a data de estreia guardada é a do Brasil (evita virar o dia 3h antes em servidores UTC)
+    static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
+
     // sem a data, só o ano: um ano futuro é não lançado; o ano corrente fica no benefício da dúvida.
     // sem data nem ano é filme anunciado (o TMDB sempre tem a data de quem já estreou)
     public boolean jaEstreou() {
-        if (releaseDate != null) return !releaseDate.isAfter(LocalDate.now());
-        return releaseYear != null && releaseYear <= LocalDate.now().getYear();
+        return jaEstreou(LocalDate.now(FUSO));
+    }
+
+    public boolean jaEstreou(LocalDate hoje) {
+        if (releaseDate != null) return !releaseDate.isAfter(hoje);
+        return releaseYear != null && releaseYear <= hoje.getYear();
     }
 
     // a nota libera 2 semanas antes da estreia no Brasil, para quem foi a uma pré-estreia.
@@ -208,8 +215,9 @@ public class Movie implements Serializable {
     }
 
     public boolean notaLiberada() {
-        if (releaseDate != null) return !notaLiberadaEm().isAfter(LocalDate.now());
-        return jaEstreou();
+        LocalDate hoje = LocalDate.now(FUSO);
+        if (releaseDate != null) return !notaLiberadaEm().isAfter(hoje);
+        return jaEstreou(hoje);
     }
 
     public Boolean getRadarNosCinemas() {

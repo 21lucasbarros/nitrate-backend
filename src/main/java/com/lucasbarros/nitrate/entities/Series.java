@@ -6,6 +6,7 @@ import org.hibernate.annotations.BatchSize;
 import java.io.Serializable;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -97,10 +98,17 @@ public class Series implements Serializable {
     public LocalDate getFirstAirDate() { return firstAirDate; }
     public void setFirstAirDate(LocalDate firstAirDate) { this.firstAirDate = firstAirDate; }
 
+    // mesmo fuso do Radar de Estreias (evita virar o dia antes da hora em servidores UTC)
+    static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
+
     // como no filme: com a data, vale a data; sem ela, um ano futuro (ou série só anunciada) não estreou
     public boolean jaEstreou() {
-        if (firstAirDate != null) return !firstAirDate.isAfter(LocalDate.now());
-        if (firstAirYear != null) return firstAirYear <= LocalDate.now().getYear();
+        return jaEstreou(LocalDate.now(FUSO));
+    }
+
+    public boolean jaEstreou(LocalDate hoje) {
+        if (firstAirDate != null) return !firstAirDate.isAfter(hoje);
+        if (firstAirYear != null) return firstAirYear <= hoje.getYear();
         return !"Planned".equals(status) && !"In Production".equals(status);
     }
 
