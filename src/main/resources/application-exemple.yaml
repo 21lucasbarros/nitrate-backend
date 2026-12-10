@@ -4,10 +4,19 @@ spring:
   application:
     name: nitrate
 
+  # o banco de DESENVOLVIMENTO (uma branch da Neon, ver o README), nunca o de produção: sem a
+  # variável a API não sobe, então rodar local não tem como cair no banco de produção por engano
   datasource:
-    url: jdbc:postgresql://SEU-HOST.neon.tech/SEU_BANCO?sslmode=require
-    username: SEU_USUARIO
-    password: SUA_SENHA
+    url: ${DEV_DATABASE_URL}      # ex.: jdbc:postgresql://HOST-DA-BRANCH-dev.neon.tech/neondb?sslmode=require
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+
+  # o schema é das migrations, como em produção: uma migration nova roda primeiro aqui, no banco
+  # de desenvolvimento, e só chega na produção pelo deploy
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1
 
   # foto de perfil: o front já manda reduzida, mas o app/celular pode enviar a original
   servlet:
@@ -17,7 +26,8 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: update
+      # só confere as entidades, como em produção (o update mexeria nas tabelas sem migration)
+      ddl-auto: validate
     show-sql: true
     open-in-view: false
     properties:

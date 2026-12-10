@@ -98,4 +98,7 @@ jobs:
           fi
           echo "Deploy de $IMAGE:$GITHUB_SHA (latest)"
           # a partir do Coolify 4.7 o webhook de deploy só aceita POST
-          curl --fail-with-body -sS -X POST -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_WEBHOOK"
+          # o runner às vezes não alcança a VPS por alguns segundos: desiste de conectar em 15 s e tenta
+          # de novo (até 3 vezes, a cada 10 s), em vez de esperar 2 minutos e falhar o deploy na primeira
+          curl --fail-with-body -sS --connect-timeout 15 --max-time 60 --retry 3 --retry-delay 10 --retry-connrefused \
+            -X POST -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_WEBHOOK"

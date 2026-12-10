@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -33,7 +34,8 @@ import java.util.function.Function;
  * original: sem os outros, não daria para saber se "Cadena perpetua" bateu de verdade com Um Sonho de
  * Liberdade (e ele ficaria no fim da lista). Pedimos os títulos só de quem precisa (ver
  * BuscaTolerante) e guardamos em memória e em tb_titulo_alternativo (V11), onde a busca local
- * também procura: cada título vai ao TMDB uma vez só.</p>
+ * também procura: cada título vai ao TMDB uma vez só. Quem o TMDB não tem (404) ou não tem nenhum
+ * título lá fica marcado em tb_titulo_alternativo_ausente (V14) e também não é pedido de novo.</p>
  */
 @Service
 public class TitulosAlternativos {
@@ -78,6 +80,19 @@ public class TitulosAlternativos {
             CacheLimitado.guardar(cache, chave(tipo, id), limpos);
             titulos.put(id, limpos);
         });
+
+        // os que o TMDB não tem: conhecidos, sem títulos (não vão ao TMDB de novo)
+        faltam.removeAll(doBanco.keySet());
+        if (faltam.isEmpty()) return titulos;
+        try {
+            for (Long id : jdbc.queryForList("select tmdb_id from tb_titulo_alternativo_ausente where tipo = :tipo and tmdb_id in (:ids)",
+                    new MapSqlParameterSource("tipo", tipo.name()).addValue("ids", faltam), Long.class)) {
+                CacheLimitado.guardar(cache, chave(tipo, id), List.of());
+                titulos.put(id, List.of());
+            }
+        } catch (Exception e) {
+            log.warn("Sem a lista dos títulos ausentes no TMDB: {}", e.getMessage());
+        }
         return titulos;
     }
 
@@ -124,14 +139,17 @@ public class TitulosAlternativos {
                                 where c.tmdb_id is not null
                                   and not exists (select 1 from tb_titulo_alternativo t
                                                   where t.tipo = :tipo and t.tmdb_id = c.tmdb_id)
+                                  and not exists (select 1 from tb_titulo_alternativo_ausente a
+                                                  where a.tipo = :tipo and a.tmdb_id = c.tmdb_id)
                                 order by c.id
                                 limit :lote""".formatted(tabela),
                         new MapSqlParameterSource("tipo", tipo.name()).addValue("lote", LOTE), Long.class);
                 if (faltam.isEmpty()) break;
                 int falhas = 0;
                 for (Long id : faltam) {
-                    if (doTmdb(tipo, id) != null) preenchidos++;
-                    else falhas++;
+                    List<String> doTmdb = doTmdb(tipo, id);
+                    if (doTmdb == null) falhas++;
+                    else if (!doTmdb.isEmpty()) preenchidos++; // vazio: ausente no TMDB, já marcado
                     Thread.sleep(pausaMs);
                 }
                 // o lote inteiro falhou (TMDB fora do ar): tenta na próxima rodada, sem repetir os mesmos agora
@@ -141,19 +159,39 @@ public class TitulosAlternativos {
         return preenchidos;
     }
 
+    /**
+     * Os títulos no TMDB, que ficam guardados. Vazio = o TMDB não tem o título (404) ou não tem nenhum
+     * título dele, e fica marcado para não ser pedido de novo; nulo = falhou agora (TMDB fora, orçamento
+     * de chamadas estourado) e pode ser pedido de novo depois.
+     */
     private List<String> doTmdb(Tipo tipo, Long id) {
         try {
             TmdbTitulosDTO resposta = tipo == Tipo.FILME ? tmdbClient.buscarTitulosDoFilme(id) : tmdbClient.buscarTitulosDaSerie(id);
             if (resposta == null) return null;
             List<String> titulos = limpar(resposta.todos());
-            if (titulos.isEmpty()) return null;
+            if (titulos.isEmpty()) return marcarAusente(tipo, id);
             guardar(tipo, id, titulos);
             CacheLimitado.guardar(cache, chave(tipo, id), titulos);
             return titulos;
+        } catch (HttpClientErrorException.NotFound e) {
+            log.info("{} {} não existe no TMDB: os títulos em outras línguas não são mais pedidos", tipo, id);
+            return marcarAusente(tipo, id);
         } catch (Exception e) {
             log.warn("Sem os títulos em outras línguas de {} {}: {}", tipo, id, e.getMessage());
             return null;
         }
+    }
+
+    private List<String> marcarAusente(Tipo tipo, Long id) {
+        try {
+            jdbc.update("insert into tb_titulo_alternativo_ausente (tipo, tmdb_id) values (:tipo, :id) on conflict do nothing",
+                    new MapSqlParameterSource("tipo", tipo.name()).addValue("id", id));
+        } catch (Exception e) {
+            // sem gravar, vale até a API reiniciar (fica em memória)
+            log.warn("Não foi possível marcar {} {} como ausente no TMDB: {}", tipo, id, e.getMessage());
+        }
+        CacheLimitado.guardar(cache, chave(tipo, id), List.of());
+        return List.of();
     }
 
     private void guardar(Tipo tipo, Long id, List<String> titulos) {

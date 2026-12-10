@@ -22,6 +22,7 @@ O arquivo `src/main/resources/application.yaml` usa estas variáveis:
 
 | Variável       | Uso                                    |
 | -------------- | -------------------------------------- |
+| `DEV_DATABASE_URL` | URL JDBC do banco de **desenvolvimento** (ver abaixo); sem ela a API não sobe |
 | `DB_USER`      | Usuário do PostgreSQL                  |
 | `DB_PASSWORD`  | Senha do PostgreSQL                    |
 | `TMDB_API_KEY` | Chave da API do TMDB                   |
@@ -31,15 +32,26 @@ O arquivo `src/main/resources/application.yaml` usa estas variáveis:
 Exemplo:
 
 ```bash
+export DEV_DATABASE_URL="jdbc:postgresql://HOST-DA-BRANCH-dev.neon.tech/neondb?sslmode=require"
 export DB_USER="postgres"
 export DB_PASSWORD="minha-senha"
 export TMDB_API_KEY="minha-chave-tmdb"
 export JWT_SECRET="uma-chave-secreta-com-pelo-menos-32-bytes"
 ```
 
-Para usar outro banco, altere `spring.datasource.url` no `application.yaml`.
+O `application.yaml` fica fora do Git; o `application-exemple.yaml` é o modelo. Não coloque senhas ou chaves no Git.
 
-Durante o desenvolvimento, o Hibernate usa `ddl-auto: update` e atualiza as tabelas automaticamente. Em produção, quem cuida do schema é o Flyway (veja [Banco de dados e migrations](#banco-de-dados-e-migrations)). Não coloque senhas ou chaves no Git.
+### Banco de desenvolvimento
+
+Rodar a API local **nunca** usa o banco de produção: o `application.yaml` lê a URL de `DEV_DATABASE_URL` (um nome diferente do `DATABASE_URL` de produção, de propósito) e, sem ela, a API não sobe. Como em produção, o schema é das migrations: o Flyway aplica as migrations novas no banco de desenvolvimento e o Hibernate roda com `ddl-auto: validate`, sem mexer nas tabelas. Assim uma migration nova roda primeiro no desenvolvimento e só chega na produção pelo deploy, depois de revisada (uma migration que já rodou não pode mudar: o checksum dela é conferido).
+
+Na Neon, o banco de desenvolvimento é uma branch do de produção:
+
+1. No painel da Neon, *Branches → New branch*, com o nome `dev`, *Auto-delete: Never*, a partir da `production` (o banco de produção) e com *Branch data and schema*. A branch nasce com uma cópia do schema e dos dados, e os papéis e senhas são os mesmos.
+2. Em *Connection details*, escolha a branch `dev` e copie o host. A URL fica `jdbc:postgresql://HOST/neondb?sslmode=require`.
+3. Coloque essa URL em `DEV_DATABASE_URL` (no IntelliJ: *Run → Edit Configurations → Environment variables*).
+
+A cópia tem os dados reais das contas (e-mails e hashes de senha): trate a branch como a produção e não compartilhe a URL. Para trazer os dados atuais da produção de novo, use *Reset from parent* na branch `dev` (apaga o que foi feito nela).
 
 ## Executando
 
