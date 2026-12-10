@@ -59,6 +59,11 @@ public class RottenTomatoesService {
         return notas(TraktClient.Tipo.FILME, filme.getTmdbId());
     }
 
+    /** busca (com cache de 24h) direto pelo tmdbId, usado na curadoria de descoberta */
+    public RottenTomatoesDTO doFilmePorTmdbId(Long tmdbId) {
+        return notas(TraktClient.Tipo.FILME, tmdbId);
+    }
+
     public RottenTomatoesDTO daSerie(Long id) {
         return notas(TraktClient.Tipo.SERIE, seriesService.buscar(id).getTmdbId());
     }

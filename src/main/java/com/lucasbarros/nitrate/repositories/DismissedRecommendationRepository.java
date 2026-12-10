@@ -25,6 +25,10 @@ public interface DismissedRecommendationRepository extends JpaRepository<Dismiss
     @Query("delete from DismissedRecommendation d where d.user = :user")
     void deleteAllByUser(@Param("user") User user);
 
+    // ids (local + TMDB) dos filmes dispensados pela pessoa, para excluir também da descoberta
+    @Query("select d.movie.id, d.movie.tmdbId from DismissedRecommendation d where d.user = :user")
+    List<Object[]> findIdsParaDescoberta(@Param("user") User user);
+
     // exportação dos dados (LGPD)
     List<DismissedRecommendation> findByUserOrderByCreatedAtDesc(User user);
 }

@@ -33,6 +33,16 @@ public class TmdbMovieSummaryDTO {
     @JsonProperty("vote_count")
     private int voteCount;
 
+    @JsonProperty("backdrop_path")
+    private String backdropPath;
+
+    private Double popularity;
+
+    private boolean adult;
+
+    @JsonProperty("genre_ids")
+    private List<Integer> genreIds = new ArrayList<>();
+
     // os títulos em outras línguas (TitulosAlternativos), quando a busca precisou deles; não vêm do TMDB
     @JsonIgnore
     private List<String> outrosTitulos = List.of();
@@ -78,4 +88,12 @@ public class TmdbMovieSummaryDTO {
     public void setPosterPath(String posterPath) { this.posterPath = posterPath; }
     public Double getVoteAverage() { return voteAverage; }
     public void setVoteAverage(Double voteAverage) { this.voteAverage = voteAverage; }
+    public String getBackdropPath() { return backdropPath; }
+    public void setBackdropPath(String backdropPath) { this.backdropPath = backdropPath; }
+    public Double getPopularity() { return popularity; }
+    public void setPopularity(Double popularity) { this.popularity = popularity; }
+    public boolean isAdult() { return adult; }
+    public void setAdult(boolean adult) { this.adult = adult; }
+    public List<Integer> getGenreIds() { return genreIds; }
+    public void setGenreIds(List<Integer> genreIds) { this.genreIds = genreIds == null ? new ArrayList<>() : genreIds; }
 }

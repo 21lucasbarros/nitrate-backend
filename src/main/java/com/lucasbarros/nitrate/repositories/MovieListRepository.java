@@ -35,4 +35,7 @@ public interface MovieListRepository extends JpaRepository<MovieList, Long> {
     // atividade com um filme: as listas da pessoa (públicas ou não) em que ele está
     @Query("select e from MovieListEntry e where e.list.user = :user and e.movie = :movie")
     List<MovieListEntry> findEntradasDoFilme(@Param("user") User user, @Param("movie") Movie movie);
+    // filmes em listas públicas de uma conta (usado para dar peso editorial às listas oficiais @nitrate)
+    @Query("select distinct e.movie.tmdbId from MovieListEntry e where e.list.user = :user and e.list.publicList = true and e.movie.tmdbId is not null")
+    List<Long> findTmdbIdsEmListasPublicas(@Param("user") User user);
 }

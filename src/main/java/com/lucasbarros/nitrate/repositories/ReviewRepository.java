@@ -133,6 +133,17 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
             "where r.user = :user and r.movie.tmdbId in :tmdbIds")
     List<Object[]> findRegistros(@Param("user") User user, @Param("tmdbIds") Collection<Long> tmdbIds);
 
+    // filmes já registrados pela pessoa para a descoberta (exclui da vitrine).
+    // Linhas: [Long movieId, Long tmdbId]
+    @Query("select distinct r.movie.id, r.movie.tmdbId from Review r where r.user = :user")
+    List<Object[]> findRegistrosParaDescoberta(@Param("user") User user);
+
+    // gêneros recorrentes em filmes que a pessoa avaliou mal (sem curtir): usados só para atenuar na descoberta
+    @Query("select g.name from Review r join r.movie.genres g where r.user = :user " +
+            "and r.liked = false and r.rating is not null and r.rating <= :notaMax " +
+            "group by g.name having count(distinct r.movie) >= :minimo")
+    List<String> findGenerosRejeitados(@Param("user") User user, @Param("notaMax") double notaMax, @Param("minimo") long minimo);
+
     @Modifying
     @Query("delete from Review r where r.user = :user")
     void deleteAllByUser(@Param("user") User user);

@@ -1,5 +1,6 @@
 package com.lucasbarros.nitrate.trakt;
 
+import com.lucasbarros.nitrate.trakt.dto.TraktMovieListItemDTO;
 import com.lucasbarros.nitrate.trakt.dto.TraktRatingsDTO;
 import com.lucasbarros.nitrate.trakt.dto.TraktSearchResultDTO;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -7,6 +8,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * API da Trakt (developer.trakt.tv), só leitura de dados públicos: não precisa de OAuth, só do
@@ -69,5 +71,29 @@ public class TraktClient {
                         .build(traktId))
                 .retrieve()
                 .body(TraktRatingsDTO.class);
+    }
+
+    /** filmes sendo assistidos agora por mais pessoas na Trakt (termômetro de hype em tempo real) */
+    public List<TraktMovieListItemDTO> buscarFilmesEmAlta(int limite) {
+        TraktMovieListItemDTO[] resposta = restClient().get()
+                .uri(uriBuilder -> uriBuilder
+                        .path("/movies/trending")
+                        .queryParam("limit", limite)
+                        .build())
+                .retrieve()
+                .body(TraktMovieListItemDTO[].class);
+        return resposta == null ? List.of() : Arrays.asList(resposta);
+    }
+
+    /** filmes mais assistidos na última semana na Trakt */
+    public List<TraktMovieListItemDTO> buscarFilmesMaisAssistidosSemana(int limite) {
+        TraktMovieListItemDTO[] resposta = restClient().get()
+                .uri(uriBuilder -> uriBuilder
+                        .path("/movies/watched/weekly")
+                        .queryParam("limit", limite)
+                        .build())
+                .retrieve()
+                .body(TraktMovieListItemDTO[].class);
+        return resposta == null ? List.of() : Arrays.asList(resposta);
     }
 }

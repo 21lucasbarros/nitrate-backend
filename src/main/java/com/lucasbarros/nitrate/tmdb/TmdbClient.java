@@ -70,6 +70,77 @@ public class TmdbClient {
     }
 
     /**
+     * Filmes em alta da semana no TMDB (buscas, visitas e engajamento global).
+     */
+    public TmdbPopularResponseDTO filmesEmAltaSemana(int pagina) {
+        return emPortugues(lingua -> restClient().get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/trending/movie/week")
+                            .queryParam("api_key", properties.getApiKey())
+                            .queryParam("language", lingua)
+                            .queryParam("page", pagina)
+                            .build())
+                    .retrieve()
+                    .body(TmdbPopularResponseDTO.class),
+                NomesEmPortugues::falta, NomesEmPortugues::completar);
+    }
+
+    /**
+     * Filmes em cartaz nos cinemas do Brasil agora.
+     */
+    public TmdbPopularResponseDTO filmesEmCartazBrasil(int pagina) {
+        return emPortugues(lingua -> restClient().get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/movie/now_playing")
+                            .queryParam("api_key", properties.getApiKey())
+                            .queryParam("language", lingua)
+                            .queryParam("region", "BR")
+                            .queryParam("page", pagina)
+                            .build())
+                    .retrieve()
+                    .body(TmdbPopularResponseDTO.class),
+                NomesEmPortugues::falta, NomesEmPortugues::completar);
+    }
+
+    /** filtros para /discover/movie na curadoria de descoberta */
+    public record DiscoverParams(
+            String sortBy,
+            String releaseDateGte,
+            String releaseDateLte,
+            Double voteAverageGte,
+            Integer voteCountGte,
+            Integer voteCountLte,
+            String withoutOriginalLanguage,
+            String withoutGenres,
+            int page
+    ) {}
+
+    public TmdbPopularResponseDTO descobrirFilmes(DiscoverParams filtros) {
+        return emPortugues(lingua -> restClient().get()
+                    .uri(uriBuilder -> {
+                        uriBuilder
+                                .path("/discover/movie")
+                                .queryParam("api_key", properties.getApiKey())
+                                .queryParam("language", lingua)
+                                .queryParam("include_adult", false)
+                                .queryParam("include_video", false)
+                                .queryParam("page", Math.max(1, filtros.page()));
+                        if (filtros.sortBy() != null) uriBuilder.queryParam("sort_by", filtros.sortBy());
+                        if (filtros.releaseDateGte() != null) uriBuilder.queryParam("primary_release_date.gte", filtros.releaseDateGte());
+                        if (filtros.releaseDateLte() != null) uriBuilder.queryParam("primary_release_date.lte", filtros.releaseDateLte());
+                        if (filtros.voteAverageGte() != null) uriBuilder.queryParam("vote_average.gte", filtros.voteAverageGte());
+                        if (filtros.voteCountGte() != null) uriBuilder.queryParam("vote_count.gte", filtros.voteCountGte());
+                        if (filtros.voteCountLte() != null) uriBuilder.queryParam("vote_count.lte", filtros.voteCountLte());
+                        if (filtros.withoutOriginalLanguage() != null) uriBuilder.queryParam("without_original_language", filtros.withoutOriginalLanguage());
+                        if (filtros.withoutGenres() != null) uriBuilder.queryParam("without_genres", filtros.withoutGenres());
+                        return uriBuilder.build();
+                    })
+                    .retrieve()
+                    .body(TmdbPopularResponseDTO.class),
+                NomesEmPortugues::falta, NomesEmPortugues::completar);
+    }
+
+    /**
      * Filmes com uma palavra-chave do TMDB, dos mais populares para os menos (ex.: 4344 = "musical",
      * que o TMDB usa no lugar de um gênero). Só com algum número de votos, para ficar nos conhecidos.
      */

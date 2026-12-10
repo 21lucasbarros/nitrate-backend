@@ -36,6 +36,11 @@ public interface WatchlistRepository extends JpaRepository<WatchlistItem, Long> 
             "and (w.movie.releaseDate is null or w.movie.releaseDate >= :desde)")
     List<Long> findIdsParaRadar(@Param("desde") LocalDate desde);
 
+    // ids dos filmes na watchlist da pessoa, para excluir da seção "Descubra algo novo".
+    // Linhas: [Long movieId, Long tmdbId]
+    @Query("select w.movie.id, w.movie.tmdbId from WatchlistItem w where w.user = :user")
+    List<Object[]> findIdsParaDescoberta(@Param("user") User user);
+
     @Modifying
     @Query("delete from WatchlistItem w where w.user = :user")
     void deleteAllByUser(@Param("user") User user);
