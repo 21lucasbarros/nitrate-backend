@@ -6,10 +6,13 @@ import java.util.List;
  * Página da franquia: a coleção do TMDB com todos os filmes em ordem de lançamento (os anunciados,
  * sem data, no fim) e as séries da franquia, em ordem de estreia. `name` já vem sem o "Coleção" do
  * TMDB ("Toy Story", e não "Toy Story: Coleção"). `eras` divide os filmes pelo ator do protagonista
- * quando ele muda (007); vazio nas outras franquias.
+ * quando ele muda (007); vazio nas outras franquias. `chronology`: os filmes e séries na ordem da
+ * história, quando ela é outra (Alien, Star Wars); vazia nas outras, e quem não está nela fica fora
+ * da linha do tempo (antologias, Legends).
  */
 public record FranchiseDTO(String slug, String name, Long tmdbCollectionId, String overview, String posterPath,
-                           String backdropPath, List<Film> films, List<Show> series, List<Era> eras) {
+                           String backdropPath, List<Film> films, List<Show> series, List<Era> eras,
+                           List<Chronology> chronology) {
 
     /**
      * `id` e `slug` só existem se o filme já está no banco; `nitrateRating` é a média de 0,5 a 5.
@@ -29,4 +32,7 @@ public record FranchiseDTO(String slug, String name, Long tmdbCollectionId, Stri
      */
     public record Era(Long actorTmdbId, String actorName, String actorSlug, String profilePath, String character,
                       List<Long> films) {}
+
+    /** um título na ordem da história: `type` MOVIE (de `films`) ou SERIES (de `series`), pelo id do TMDB */
+    public record Chronology(String type, Long tmdbId) {}
 }

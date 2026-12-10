@@ -24,6 +24,9 @@ public interface FranchiseRepository extends JpaRepository<Franchise, Long> {
     // as conquistas de franquia guardam o id da coleção; daqui sai o endereço da página
     List<Franchise> findByTmdbCollectionIdIn(Collection<Long> tmdbCollectionIds);
 
+    // a franquia principal das coleções juntadas (ver FranchiseService.COLECOES_JUNTAS)
+    Optional<Franchise> findFirstByTmdbCollectionId(Long tmdbCollectionId);
+
     /**
      * Candidatas da busca pelo nome, sem acento nem caixa (V7): o nome contém o termo ou se parece com
      * ele (trigramas, tolera erro de digitação). Quem chama dá a nota final (ver Relevancia).

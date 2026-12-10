@@ -41,6 +41,24 @@ public interface MovieRepository extends JpaRepository<Movie, Long> {
     // um filme qualquer da franquia: pelos detalhes dele no TMDB se descobre a coleção
     Optional<Movie> findFirstByFranchiseAndTmdbIdIsNotNull(com.lucasbarros.nitrate.entities.Franchise franchise);
 
+    // os filmes das coleções juntadas a outra passam para a franquia principal (ver FranchiseService)
+    @Modifying
+    @Query("update Movie m set m.franchise = :destino where m.franchise in :origens")
+    int mudarDeFranquia(@Param("origens") Collection<com.lucasbarros.nitrate.entities.Franchise> origens,
+                        @Param("destino") com.lucasbarros.nitrate.entities.Franchise destino);
+
+    // os filmes avulsos juntados a uma saga (Rogue One), se ainda estão sem franquia
+    @Modifying
+    @Query("update Movie m set m.franchise = :destino where m.tmdbId in :tmdbIds and m.franchise is null")
+    int colocarNaFranquia(@Param("tmdbIds") Collection<Long> tmdbIds,
+                          @Param("destino") com.lucasbarros.nitrate.entities.Franchise destino);
+
+    // os filmes de uma franquia montada (MCU, DCU), venham de onde vierem as sub-coleções do TMDB
+    @Modifying
+    @Query("update Movie m set m.franchise = :destino where m.tmdbId in :tmdbIds and (m.franchise is null or m.franchise <> :destino)")
+    int colocarNaFranquiaDeVez(@Param("tmdbIds") Collection<Long> tmdbIds,
+                               @Param("destino") com.lucasbarros.nitrate.entities.Franchise destino);
+
     // o grafo carrega o acervo em três consultas só com as colunas que usa: buscar as entidades
     // com join fetch repetia a linha inteira do filme (com o overview) a cada gênero e a cada
     // membro do elenco, dezenas de MB por montagem

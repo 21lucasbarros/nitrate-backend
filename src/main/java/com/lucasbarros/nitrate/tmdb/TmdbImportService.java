@@ -15,6 +15,7 @@ import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class TmdbImportService {
@@ -104,8 +105,18 @@ public class TmdbImportService {
         return null;
     }
 
+    // o filme de uma franquia montada (MCU, DCU) é dela, mesmo com a sub-coleção do TMDB; o sem
+    // coleção pode ser um avulso juntado a uma saga (Rogue One → Star Wars)
     private Franchise extrairFranquia(TmdbMovieDetailDTO detalhe) {
-        if (detalhe.getBelongsToCollection() == null) return null;
+        Long montada = FranchiseService.montadaDoFilme(detalhe.getId());
+        if (montada != null) {
+            Franchise franquia = franchiseRepository.findFirstByTmdbCollectionId(montada).orElse(null);
+            if (franquia != null) return franquia;
+        }
+        if (detalhe.getBelongsToCollection() == null) {
+            Long colecao = FranchiseService.colecaoDoFilmeAvulso(detalhe.getId());
+            return colecao == null ? null : franchiseRepository.findFirstByTmdbCollectionId(colecao).orElse(null);
+        }
         return obterOuCriarFranquia(detalhe.getBelongsToCollection());
     }
 
@@ -166,11 +177,14 @@ public class TmdbImportService {
         return g;
     }
 
-    // franquia nova já sai com o id da coleção e o endereço da página
+    // franquia nova já sai com o id da coleção e o endereço da página; a de uma coleção juntada a
+    // outra (Alien: Romulus) é a principal, se ela já existe
     private Franchise obterOuCriarFranquia(TmdbCollectionDTO colecao) {
         String nome = colecao.getName();
         if (franquiasCache.containsKey(nome)) return franquiasCache.get(nome);
-        Franchise f = franchiseRepository.findByName(nome).orElseGet(() -> {
+        Long principal = FranchiseService.colecaoPrincipal(colecao.getId());
+        Optional<Franchise> juntada = principal == null ? Optional.empty() : franchiseRepository.findFirstByTmdbCollectionId(principal);
+        Franchise f = juntada.or(() -> franchiseRepository.findByName(nome)).orElseGet(() -> {
             Franchise nova = franchiseRepository.save(new Franchise(nome));
             nova.setTmdbCollectionId(colecao.getId());
             franchiseService.atribuirSlug(nova);

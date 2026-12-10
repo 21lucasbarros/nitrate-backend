@@ -3,8 +3,12 @@ package com.lucasbarros.nitrate.services;
 import com.lucasbarros.nitrate.entities.Franchise;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FranchiseServiceTest {
@@ -68,6 +72,98 @@ class FranchiseServiceTest {
         assertFalse(FranchiseService.pertenceAFranquia("Alienígenas do Passado", "Alien"));
         // número que não é ano: o anime "Alien 9" não tem nada a ver com a franquia
         assertFalse(FranchiseService.pertenceAFranquia("Alien 9", "Alien"));
+    }
+
+    @Test
+    void colecoesJuntadasRespondemPelaPrincipal() {
+        // Prometheus e Alien: Romulus entram em Alien
+        assertEquals(8091L, FranchiseService.colecaoPrincipal(135416L));
+        assertEquals(8091L, FranchiseService.colecaoPrincipal(1434946L));
+        // a principal e as outras coleções não são juntadas a nada
+        assertNull(FranchiseService.colecaoPrincipal(8091L));
+        assertNull(FranchiseService.colecaoPrincipal(10L));
+        assertNull(FranchiseService.colecaoPrincipal(null));
+    }
+
+    @Test
+    void alienVsPredadorEntraEmPredador() {
+        assertEquals(399L, FranchiseService.colecaoPrincipal(115762L));
+    }
+
+    @Test
+    void filmesDeFranquiaMontada() {
+        assertEquals(9_000_000_001L, FranchiseService.montadaDoFilme(1726L));
+        assertEquals(9_000_000_002L, FranchiseService.montadaDoFilme(1061474L));
+        assertNull(FranchiseService.montadaDoFilme(348L));
+        assertNull(FranchiseService.montadaDoFilme(null));
+        // a coleção "Superman (DCU)" é o DCU
+        assertEquals(9_000_000_002L, FranchiseService.montadaDaColecao(1540907L));
+        assertNull(FranchiseService.montadaDaColecao(8091L));
+    }
+
+    @Test
+    void predadorNaOrdemDaCacada() {
+        List<Long> predador = FranchiseService.cronologia(399L,
+                Set.of(106L, 169L, 34851L, 346910L, 766507L, 1242898L, 395L, 440L), Set.of()).stream()
+                .map(FranchiseService.NaHistoria::tmdbId).toList();
+        assertEquals(List.of(766507L, 106L, 169L, 395L, 440L, 34851L, 346910L, 1242898L), predador);
+    }
+
+    @Test
+    void velozesComTokyoDriftNoLugar() {
+        List<Long> velozes = FranchiseService.cronologia(9485L,
+                Set.of(9799L, 584L, 9615L, 13804L, 51497L, 82992L, 168259L, 337339L, 384018L, 385128L, 385687L, 755679L),
+                Set.of()).stream().map(FranchiseService.NaHistoria::tmdbId).toList();
+        assertEquals(List.of(9799L, 584L, 13804L, 51497L, 82992L, 9615L, 168259L, 337339L, 384018L, 385128L, 385687L, 755679L),
+                velozes);
+    }
+
+    @Test
+    void mcuComecaNoCapitaoAmericaECapitaMarvel() {
+        Set<Long> filmes = Set.of(1726L, 1771L, 299537L, 299534L, 1003596L);
+        List<FranchiseService.NaHistoria> mcu = FranchiseService.cronologia(9_000_000_001L, filmes, Set.of(84958L));
+        assertEquals(List.of(1771L, 299537L, 1726L, 299534L, 84958L, 1003596L),
+                mcu.stream().map(FranchiseService.NaHistoria::tmdbId).toList());
+    }
+
+    @Test
+    void filmesAvulsosEntramNaSaga() {
+        // Rogue One e Han Solo não têm coleção no TMDB: entram em Star Wars
+        assertEquals(10L, FranchiseService.colecaoDoFilmeAvulso(330459L));
+        assertEquals(10L, FranchiseService.colecaoDoFilmeAvulso(348350L));
+        assertNull(FranchiseService.colecaoDoFilmeAvulso(11L));
+        assertNull(FranchiseService.colecaoDoFilmeAvulso(null));
+    }
+
+    @Test
+    void rogueOneEHanSoloNaLinhaDoTempoDeStarWars() {
+        // Han Solo entre o III e o IV, antes de Obi-Wan; Rogue One logo antes do IV
+        List<Long> starWars = FranchiseService.cronologia(10L,
+                Set.of(1893L, 1894L, 1895L, 348350L, 330459L, 11L, 1891L, 1892L), Set.of(92830L)).stream()
+                .map(FranchiseService.NaHistoria::tmdbId).toList();
+        assertEquals(List.of(1893L, 1894L, 1895L, 348350L, 92830L, 330459L, 11L, 1891L, 1892L), starWars);
+    }
+
+    @Test
+    void cronologiaSoComOQueEstaNaPagina() {
+        // Alien: Prometheus e Covenant antes, Alien: Earth (série) antes do primeiro filme, Romulus entre o 1 e o 2
+        List<FranchiseService.NaHistoria> alien = FranchiseService.cronologia(8091L,
+                Set.of(348L, 679L, 8077L, 8078L, 70981L, 126889L, 945961L), Set.of(157239L));
+        assertEquals(List.of(70981L, 126889L, 157239L, 348L, 945961L, 679L, 8077L, 8078L),
+                alien.stream().map(FranchiseService.NaHistoria::tmdbId).toList());
+        assertTrue(alien.get(2).serie());
+        assertFalse(alien.get(3).serie());
+    }
+
+    @Test
+    void cronologiaSeparaFilmeDeSerieComOMesmoId() {
+        // 348 é filme na cronologia de Alien: uma série com o mesmo id não entra
+        assertEquals(List.of(), FranchiseService.cronologia(8091L, Set.of(), Set.of(348L)));
+    }
+
+    @Test
+    void semCronologiaFicaVazia() {
+        assertEquals(List.of(), FranchiseService.cronologia(10194L, Set.of(862L, 863L), Set.of()));
     }
 
     private static Franchise franquia(Long id, String nome) {

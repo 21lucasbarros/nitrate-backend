@@ -21,6 +21,9 @@ public class TmdbMovieDetailDTO {
     @JsonProperty("vote_average")
     private double voteAverage;
 
+    @JsonProperty("vote_count")
+    private Integer voteCount;
+
     @JsonProperty("poster_path")
     private String posterPath;
 
@@ -49,6 +52,8 @@ public class TmdbMovieDetailDTO {
     public String getReleaseDate() { return releaseDate; }
     public void setReleaseDate(String releaseDate) { this.releaseDate = releaseDate; }
     public Double getVoteAverage() { return voteAverage; }
+
+    public int getVoteCount() { return voteCount == null ? 0 : voteCount; }
     public void setVoteAverage(Double voteAverage) { this.voteAverage = voteAverage; }
     public String getPosterPath() { return posterPath; }
     public void setPosterPath(String posterPath) { this.posterPath = posterPath; }
