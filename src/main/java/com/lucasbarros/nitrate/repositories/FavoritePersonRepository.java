@@ -6,10 +6,21 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 public interface FavoritePersonRepository extends JpaRepository<FavoritePerson, Long> {
+
+    // nomes em português (NomesEmPortuguesBackfillService). Linhas: [Long tmdbId, String nome]
+    @Query("select distinct a.tmdbId, a.name from FavoritePerson a")
+    List<Object[]> findNomes();
+
+    @Modifying
+    @Transactional
+    @Query("update FavoritePerson a set a.name = :nome where a.tmdbId = :tmdbId")
+    int renomear(@Param("tmdbId") Long tmdbId, @Param("nome") String nome);
+
     List<FavoritePerson> findByUserOrderByPositionAsc(User user);
 
     List<FavoritePerson> findByUserAndKindOrderByPositionAsc(User user, FavoritePerson.Kind kind);

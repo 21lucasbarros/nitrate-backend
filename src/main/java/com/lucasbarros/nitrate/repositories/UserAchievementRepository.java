@@ -6,12 +6,23 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 public interface UserAchievementRepository extends JpaRepository<UserAchievement, Long> {
+
+    // nomes em português (NomesEmPortuguesBackfillService): o nome guardado nas conquistas de pessoa. Linhas: [Long tmdbId, String nome]
+    @Query("select distinct a.personTmdbId, a.personName from UserAchievement a where a.personTmdbId is not null and a.type in :tipos")
+    List<Object[]> findNomesDePessoas(@Param("tipos") Collection<String> tipos);
+
+    @Modifying
+    @Transactional
+    @Query("update UserAchievement a set a.personName = :nome where a.personTmdbId = :tmdbId and a.type in :tipos")
+    int renomearPessoa(@Param("tmdbId") Long tmdbId, @Param("nome") String nome, @Param("tipos") Collection<String> tipos);
+
     List<UserAchievement> findByUserOrderByAchievedAtDesc(User user);
     List<UserAchievement> findByUserAndHiddenFalseOrderByAchievedAtDesc(User user);
     List<UserAchievement> findAllByOrderByAchievedAtDesc();

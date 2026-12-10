@@ -16,6 +16,13 @@ public class TmdbPersonCreditDTO {
     private String job;       // só na equipe (Director, Writer...)
     private Integer order;    // só no elenco: posição nos créditos
 
+    @JsonProperty("original_title")
+    private String originalTitle;
+    @JsonProperty("original_name")
+    private String originalName; // só nas séries
+    @JsonProperty("original_language")
+    private String originalLanguage;
+
     @JsonProperty("release_date")
     private String releaseDate;
 
@@ -43,6 +50,17 @@ public class TmdbPersonCreditDTO {
     public String getTitle() { return title != null ? title : name; }
     public void setTitle(String title) { this.title = title; }
     public void setName(String name) { this.name = name; }
+    /** troca o título do filme ou o nome da série (o que o crédito tiver) */
+    public void trocarTitulo(String titulo) {
+        if (title != null) title = titulo;
+        else name = titulo;
+    }
+    /** o título original do filme ou o nome original da série */
+    public String getOriginalTitle() { return originalTitle != null ? originalTitle : originalName; }
+    public void setOriginalTitle(String originalTitle) { this.originalTitle = originalTitle; }
+    public void setOriginalName(String originalName) { this.originalName = originalName; }
+    public String getOriginalLanguage() { return originalLanguage; }
+    public void setOriginalLanguage(String originalLanguage) { this.originalLanguage = originalLanguage; }
     public String getCharacter() { return character; }
     public void setCharacter(String character) { this.character = character; }
     public String getJob() { return job; }

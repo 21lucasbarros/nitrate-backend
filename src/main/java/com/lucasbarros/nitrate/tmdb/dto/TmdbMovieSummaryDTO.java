@@ -27,6 +27,9 @@ public class TmdbMovieSummaryDTO {
     @JsonProperty("original_title")
     private String originalTitle;
 
+    @JsonProperty("original_language")
+    private String originalLanguage;
+
     @JsonProperty("vote_count")
     private int voteCount;
 
@@ -36,6 +39,8 @@ public class TmdbMovieSummaryDTO {
 
     public String getOriginalTitle() { return originalTitle; }
     public void setOriginalTitle(String originalTitle) { this.originalTitle = originalTitle; }
+    public String getOriginalLanguage() { return originalLanguage; }
+    public void setOriginalLanguage(String originalLanguage) { this.originalLanguage = originalLanguage; }
     @JsonIgnore
     public List<String> getOutrosTitulos() { return outrosTitulos; }
     public void setOutrosTitulos(List<String> outrosTitulos) { this.outrosTitulos = outrosTitulos == null ? List.of() : outrosTitulos; }

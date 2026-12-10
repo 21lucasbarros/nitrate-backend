@@ -31,6 +31,9 @@ public class TmdbTvSummaryDTO {
     @JsonProperty("original_name")
     private String originalName;
 
+    @JsonProperty("original_language")
+    private String originalLanguage;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getName() { return name; }
@@ -47,6 +50,8 @@ public class TmdbTvSummaryDTO {
     public void setVoteCount(int voteCount) { this.voteCount = voteCount; }
     public String getOriginalName() { return originalName; }
     public void setOriginalName(String originalName) { this.originalName = originalName; }
+    public String getOriginalLanguage() { return originalLanguage; }
+    public void setOriginalLanguage(String originalLanguage) { this.originalLanguage = originalLanguage; }
 
     // gêneros de TV do TMDB (ex.: 10764 = Reality), para separar séries de programas
     @JsonProperty("genre_ids")

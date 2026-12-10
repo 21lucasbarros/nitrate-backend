@@ -13,6 +13,14 @@ import java.util.List;
 import java.util.Optional;
 
 public interface MovieRepository extends JpaRepository<Movie, Long> {
+
+    // nomes em português (NomesEmPortuguesBackfillService). Linhas: [Long id, Long tmdbId, String title, String diretor]
+    @Query("select m.id, m.tmdbId, m.title, d.name from Movie m left join m.director d where m.tmdbId is not null")
+    List<Object[]> findTitulosEDiretores();
+
+    // os filmes com alguém destes atores no elenco. Linhas: [Long id, Long tmdbId]
+    @Query("select distinct mc.movie.id, mc.movie.tmdbId from MovieCast mc where mc.actor.id in :atores and mc.movie.tmdbId is not null")
+    List<Object[]> findComAtores(@Param("atores") Collection<Long> atores);
     Optional<Movie> findByTmdbId(Long tmdbId);
     boolean existsByTmdbId(Long tmdbId);
     Optional<Movie> findBySlug(String slug);

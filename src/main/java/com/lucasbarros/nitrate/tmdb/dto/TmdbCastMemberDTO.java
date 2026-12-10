@@ -7,6 +7,9 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 public class TmdbCastMemberDTO {
     private Long id;
     private String name;
+    // o nome no alfabeto original (o `name` pode vir em inglês, ver NomesEmPortugues)
+    @JsonProperty("original_name")
+    private String originalName;
     private String character;
     @JsonProperty("profile_path")
     private String profilePath;
@@ -19,6 +22,9 @@ public class TmdbCastMemberDTO {
     public void setName(String name) {
         this.name = name;
     }
+
+    public String getOriginalName() { return originalName; }
+    public void setOriginalName(String originalName) { this.originalName = originalName; }
 
     public Integer getOrder() {
         return order;

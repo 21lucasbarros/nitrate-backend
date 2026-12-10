@@ -14,6 +14,10 @@ import java.util.List;
 import java.util.Optional;
 
 public interface SeriesRepository extends JpaRepository<Series, Long> {
+
+    // nomes em português (NomesEmPortuguesBackfillService). Linhas: [Long id, Long tmdbId, String name, String creators]
+    @Query("select s.id, s.tmdbId, s.name, s.creators from Series s where s.tmdbId is not null")
+    List<Object[]> findNomesECriadores();
     Optional<Series> findByTmdbId(Long tmdbId);
     Optional<Series> findBySlug(String slug);
     boolean existsBySlug(String slug);

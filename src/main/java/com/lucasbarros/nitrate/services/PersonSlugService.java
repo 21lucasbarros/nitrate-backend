@@ -2,6 +2,7 @@ package com.lucasbarros.nitrate.services;
 
 import com.lucasbarros.nitrate.entities.PersonSlug;
 import com.lucasbarros.nitrate.repositories.PersonSlugRepository;
+import com.lucasbarros.nitrate.tmdb.NomesEmPortugues;
 import com.lucasbarros.nitrate.tmdb.TmdbClient;
 import com.lucasbarros.nitrate.tmdb.dto.TmdbPersonDetailDTO;
 import org.slf4j.Logger;
@@ -128,9 +129,6 @@ public class PersonSlugService {
 
     /** só letras latinas (com ou sem acento): "Γιώργος Λάνθιμος" não vira um slug legível */
     static boolean latino(String nome) {
-        if (nome == null || nome.isBlank()) return false;
-        return nome.codePoints()
-                .filter(Character::isLetter)
-                .allMatch(c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.LATIN);
+        return NomesEmPortugues.latino(nome);
     }
 }

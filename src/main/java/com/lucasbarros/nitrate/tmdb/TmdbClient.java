@@ -12,12 +12,20 @@ import com.lucasbarros.nitrate.tmdb.dto.TmdbTvDetailDTO;
 import com.lucasbarros.nitrate.tmdb.dto.TmdbTvListResponseDTO;
 import com.lucasbarros.nitrate.tmdb.dto.TmdbTvSeasonDTO;
 import com.lucasbarros.nitrate.tmdb.dto.TmdbWatchProvidersDTO;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import java.util.function.BiConsumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+
 @Component
 public class TmdbClient {
+
+    private static final Logger log = LoggerFactory.getLogger(TmdbClient.class);
 
     @Autowired
     private TmdbProperties properties;
@@ -31,17 +39,34 @@ public class TmdbClient {
         return RestClient.builder().baseUrl(properties.getBaseURL()).build();
     }
 
+    /**
+     * Pede em pt-BR e, se algum nome ou título ficou sem tradução (o TMDB devolve o original, como
+     * "전도연"), pede de novo em en-US e completa com o inglês (NomesEmPortugues). Se a segunda
+     * chamada falhar, fica o que veio em pt-BR.
+     */
+    private <T> T emPortugues(Function<String, T> buscar, Predicate<T> faltaTraducao, BiConsumer<T, T> completar) {
+        T emPortugues = buscar.apply("pt-BR");
+        if (emPortugues == null || !faltaTraducao.test(emPortugues)) return emPortugues;
+        try {
+            T emIngles = buscar.apply("en-US");
+            if (emIngles != null) completar.accept(emPortugues, emIngles);
+        } catch (RuntimeException e) {
+            log.warn("TMDB: falha ao buscar os nomes em inglês: {}", e.getMessage());
+        }
+        return emPortugues;
+    }
+
     public TmdbPopularResponseDTO buscarFilmesPopulares(int pagina) {
-        TmdbPopularResponseDTO resposta = restClient().get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/movie/popular")
-                        .queryParam("api_key", properties.getApiKey())
-                        .queryParam("language", "pt-BR")
-                        .queryParam("page", pagina)
-                        .build())
-                .retrieve()
-                .body(TmdbPopularResponseDTO.class);
-        return resposta;
+        return emPortugues(lingua -> restClient().get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/movie/popular")
+                            .queryParam("api_key", properties.getApiKey())
+                            .queryParam("language", lingua)
+                            .queryParam("page", pagina)
+                            .build())
+                    .retrieve()
+                    .body(TmdbPopularResponseDTO.class),
+                NomesEmPortugues::falta, NomesEmPortugues::completar);
     }
 
     /**
@@ -65,26 +90,28 @@ public class TmdbClient {
 
     /** só os detalhes do filme (sem elenco): para preencher dados que faltam, como a data de estreia */
     public TmdbMovieDetailDTO buscarDetalhes(Long tmdbId) {
-        return restClient().get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/movie/{id}")
-                        .queryParam("api_key", properties.getApiKey())
-                        .queryParam("language", "pt-BR")
-                        .build(tmdbId))
-                .retrieve()
-                .body(TmdbMovieDetailDTO.class);
+        return emPortugues(lingua -> restClient().get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/movie/{id}")
+                            .queryParam("api_key", properties.getApiKey())
+                            .queryParam("language", lingua)
+                            .build(tmdbId))
+                    .retrieve()
+                    .body(TmdbMovieDetailDTO.class),
+                NomesEmPortugues::falta, NomesEmPortugues::completar);
     }
 
     public TmdbMovieDetailDTO buscarDetalhesComCreditos(Long tmdbId) {
-        return restClient().get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/movie/{id}")
-                        .queryParam("api_key", properties.getApiKey())
-                        .queryParam("language", "pt-BR")
-                        .queryParam("append_to_response", "credits")
-                        .build(tmdbId))
-                .retrieve()
-                .body(TmdbMovieDetailDTO.class);
+        return emPortugues(lingua -> restClient().get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/movie/{id}")
+                            .queryParam("api_key", properties.getApiKey())
+                            .queryParam("language", lingua)
+                            .queryParam("append_to_response", "credits")
+                            .build(tmdbId))
+                    .retrieve()
+                    .body(TmdbMovieDetailDTO.class),
+                NomesEmPortugues::falta, NomesEmPortugues::completar);
     }
 
     /**
@@ -114,44 +141,47 @@ public class TmdbClient {
      * só a principal, e deixaria de fora filmes como Obsession (2025 no festival, 2026 no circuito).
      */
     public TmdbPopularResponseDTO pesquisarFilmes(String termo, Integer ano) {
-        return restClient().get()
-                .uri(uriBuilder -> {
-                    uriBuilder
-                            .path("/search/movie")
-                            .queryParam("api_key", properties.getApiKey())
-                            .queryParam("language", "pt-BR")
-                            .queryParam("include_adult", false)
-                            .queryParam("query", termo);
-                    if (ano != null) uriBuilder.queryParam("year", ano);
-                    return uriBuilder.build();
-                })
-                .retrieve()
-                .body(TmdbPopularResponseDTO.class);
+        return emPortugues(lingua -> restClient().get()
+                    .uri(uriBuilder -> {
+                        uriBuilder
+                                .path("/search/movie")
+                                .queryParam("api_key", properties.getApiKey())
+                                .queryParam("language", lingua)
+                                .queryParam("include_adult", false)
+                                .queryParam("query", termo);
+                        if (ano != null) uriBuilder.queryParam("year", ano);
+                        return uriBuilder.build();
+                    })
+                    .retrieve()
+                    .body(TmdbPopularResponseDTO.class),
+                NomesEmPortugues::falta, NomesEmPortugues::completar);
     }
 
     public TmdbPersonSearchResponseDTO pesquisarPessoas(String termo) {
-        return restClient().get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/search/person")
-                        .queryParam("api_key", properties.getApiKey())
-                        .queryParam("language", "pt-BR")
-                        .queryParam("include_adult", false)
-                        .queryParam("query", termo)
-                        .build())
-                .retrieve()
-                .body(TmdbPersonSearchResponseDTO.class);
+        return emPortugues(lingua -> restClient().get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/search/person")
+                            .queryParam("api_key", properties.getApiKey())
+                            .queryParam("language", lingua)
+                            .queryParam("include_adult", false)
+                            .queryParam("query", termo)
+                            .build())
+                    .retrieve()
+                    .body(TmdbPersonSearchResponseDTO.class),
+                NomesEmPortugues::falta, NomesEmPortugues::completar);
     }
 
     /** só nome e foto, sem a filmografia (para guardar favoritos) */
     public TmdbPersonDetailDTO buscarPessoa(Long personId) {
-        return restClient().get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/person/{id}")
-                        .queryParam("api_key", properties.getApiKey())
-                        .queryParam("language", "pt-BR")
-                        .build(personId))
-                .retrieve()
-                .body(TmdbPersonDetailDTO.class);
+        return emPortugues(lingua -> restClient().get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/person/{id}")
+                            .queryParam("api_key", properties.getApiKey())
+                            .queryParam("language", lingua)
+                            .build(personId))
+                    .retrieve()
+                    .body(TmdbPersonDetailDTO.class),
+                NomesEmPortugues::falta, NomesEmPortugues::completar);
     }
 
     /** nome em inglês, para o slug de quem o TMDB devolve no alfabeto original (ex.: diretores gregos) */
@@ -167,27 +197,29 @@ public class TmdbClient {
     }
 
     public TmdbPersonDetailDTO buscarPessoaComFilmografia(Long personId) {
-        return restClient().get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/person/{id}")
-                        .queryParam("api_key", properties.getApiKey())
-                        .queryParam("language", "pt-BR")
-                        .queryParam("append_to_response", "movie_credits,tv_credits")
-                        .build(personId))
-                .retrieve()
-                .body(TmdbPersonDetailDTO.class);
+        return emPortugues(lingua -> restClient().get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/person/{id}")
+                            .queryParam("api_key", properties.getApiKey())
+                            .queryParam("language", lingua)
+                            .queryParam("append_to_response", "movie_credits,tv_credits")
+                            .build(personId))
+                    .retrieve()
+                    .body(TmdbPersonDetailDTO.class),
+                NomesEmPortugues::falta, NomesEmPortugues::completar);
     }
 
     /** uma coleção (saga) com todos os filmes, inclusive os anunciados: a página da franquia */
     public TmdbCollectionDetailDTO buscarColecao(Long collectionId) {
-        return restClient().get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/collection/{id}")
-                        .queryParam("api_key", properties.getApiKey())
-                        .queryParam("language", "pt-BR")
-                        .build(collectionId))
-                .retrieve()
-                .body(TmdbCollectionDetailDTO.class);
+        return emPortugues(lingua -> restClient().get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/collection/{id}")
+                            .queryParam("api_key", properties.getApiKey())
+                            .queryParam("language", lingua)
+                            .build(collectionId))
+                    .retrieve()
+                    .body(TmdbCollectionDetailDTO.class),
+                NomesEmPortugues::falta, NomesEmPortugues::completar);
     }
 
     /**
@@ -228,16 +260,17 @@ public class TmdbClient {
     // ---- séries (mesma chave e mesmos limites do TMDB; nada a pagar) ----
 
     public TmdbTvListResponseDTO pesquisarSeries(String termo) {
-        return restClient().get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/search/tv")
-                        .queryParam("api_key", properties.getApiKey())
-                        .queryParam("language", "pt-BR")
-                        .queryParam("include_adult", false)
-                        .queryParam("query", termo)
-                        .build())
-                .retrieve()
-                .body(TmdbTvListResponseDTO.class);
+        return emPortugues(lingua -> restClient().get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/search/tv")
+                            .queryParam("api_key", properties.getApiKey())
+                            .queryParam("language", lingua)
+                            .queryParam("include_adult", false)
+                            .queryParam("query", termo)
+                            .build())
+                    .retrieve()
+                    .body(TmdbTvListResponseDTO.class),
+                NomesEmPortugues::falta, NomesEmPortugues::completar);
     }
 
     /** os títulos da série em todas as línguas, como buscarTitulosDoFilme */
@@ -254,64 +287,69 @@ public class TmdbClient {
 
     /** as séries mais vistas da semana no TMDB */
     public TmdbTvListResponseDTO seriesEmAlta() {
-        return restClient().get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/trending/tv/week")
-                        .queryParam("api_key", properties.getApiKey())
-                        .queryParam("language", "pt-BR")
-                        .build())
-                .retrieve()
-                .body(TmdbTvListResponseDTO.class);
+        return emPortugues(lingua -> restClient().get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/trending/tv/week")
+                            .queryParam("api_key", properties.getApiKey())
+                            .queryParam("language", lingua)
+                            .build())
+                    .retrieve()
+                    .body(TmdbTvListResponseDTO.class),
+                NomesEmPortugues::falta, NomesEmPortugues::completar);
     }
 
     public TmdbTvListResponseDTO seriesMaisBemAvaliadas() {
-        return restClient().get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/tv/top_rated")
-                        .queryParam("api_key", properties.getApiKey())
-                        .queryParam("language", "pt-BR")
-                        .build())
-                .retrieve()
-                .body(TmdbTvListResponseDTO.class);
+        return emPortugues(lingua -> restClient().get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/tv/top_rated")
+                            .queryParam("api_key", properties.getApiKey())
+                            .queryParam("language", lingua)
+                            .build())
+                    .retrieve()
+                    .body(TmdbTvListResponseDTO.class),
+                NomesEmPortugues::falta, NomesEmPortugues::completar);
     }
 
     /** as séries com mais votos no TMDB (as mais conhecidas), 20 por página; base do catálogo de séries */
     public TmdbTvListResponseDTO seriesMaisVotadas(int pagina) {
-        return restClient().get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/discover/tv")
-                        .queryParam("api_key", properties.getApiKey())
-                        .queryParam("language", "pt-BR")
-                        .queryParam("sort_by", "vote_count.desc")
-                        .queryParam("page", pagina)
-                        .build())
-                .retrieve()
-                .body(TmdbTvListResponseDTO.class);
+        return emPortugues(lingua -> restClient().get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/discover/tv")
+                            .queryParam("api_key", properties.getApiKey())
+                            .queryParam("language", lingua)
+                            .queryParam("sort_by", "vote_count.desc")
+                            .queryParam("page", pagina)
+                            .build())
+                    .retrieve()
+                    .body(TmdbTvListResponseDTO.class),
+                NomesEmPortugues::falta, NomesEmPortugues::completar);
     }
 
     /** detalhes da série com o elenco de todas as temporadas */
     public TmdbTvDetailDTO buscarSerie(Long tmdbId) {
-        return restClient().get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/tv/{id}")
-                        .queryParam("api_key", properties.getApiKey())
-                        .queryParam("language", "pt-BR")
-                        .queryParam("append_to_response", "aggregate_credits")
-                        .build(tmdbId))
-                .retrieve()
-                .body(TmdbTvDetailDTO.class);
+        return emPortugues(lingua -> restClient().get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/tv/{id}")
+                            .queryParam("api_key", properties.getApiKey())
+                            .queryParam("language", lingua)
+                            .queryParam("append_to_response", "aggregate_credits")
+                            .build(tmdbId))
+                    .retrieve()
+                    .body(TmdbTvDetailDTO.class),
+                NomesEmPortugues::falta, NomesEmPortugues::completar);
     }
 
     /** só os dados da série, sem o elenco (Radar de Estreias) */
     public TmdbTvDetailDTO buscarSerieSemElenco(Long tmdbId) {
-        return restClient().get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/tv/{id}")
-                        .queryParam("api_key", properties.getApiKey())
-                        .queryParam("language", "pt-BR")
-                        .build(tmdbId))
-                .retrieve()
-                .body(TmdbTvDetailDTO.class);
+        return emPortugues(lingua -> restClient().get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/tv/{id}")
+                            .queryParam("api_key", properties.getApiKey())
+                            .queryParam("language", lingua)
+                            .build(tmdbId))
+                    .retrieve()
+                    .body(TmdbTvDetailDTO.class),
+                NomesEmPortugues::falta, NomesEmPortugues::completar);
     }
 
     /** as cenas da série (backdrops), sem filtro de pt-BR: as sem texto (null) são a maioria e as melhores */

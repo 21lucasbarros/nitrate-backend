@@ -40,6 +40,12 @@ public class TmdbCollectionDetailDTO {
         private String title;
         private boolean adult;
 
+        @JsonProperty("original_title")
+        private String originalTitle;
+
+        @JsonProperty("original_language")
+        private String originalLanguage;
+
         @JsonProperty("release_date")
         private String releaseDate;
 
@@ -59,6 +65,10 @@ public class TmdbCollectionDetailDTO {
         public void setId(Long id) { this.id = id; }
         public String getTitle() { return title; }
         public void setTitle(String title) { this.title = title; }
+        public String getOriginalTitle() { return originalTitle; }
+        public void setOriginalTitle(String originalTitle) { this.originalTitle = originalTitle; }
+        public String getOriginalLanguage() { return originalLanguage; }
+        public void setOriginalLanguage(String originalLanguage) { this.originalLanguage = originalLanguage; }
         public boolean isAdult() { return adult; }
         public void setAdult(boolean adult) { this.adult = adult; }
         /** "2019-06-19"; nulo quando o filme ainda não tem estreia marcada */

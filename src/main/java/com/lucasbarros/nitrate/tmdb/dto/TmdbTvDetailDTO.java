@@ -16,6 +16,14 @@ public class TmdbTvDetailDTO {
     private String name;
     private String overview;
     private String tagline;
+
+    // nome e língua originais: sem tradução em pt-BR, o TMDB repete o original no `name`
+    @JsonProperty("original_name")
+    private String originalName;
+
+    @JsonProperty("original_language")
+    private String originalLanguage;
+
     private String status;
 
     @JsonProperty("first_air_date")
@@ -195,6 +203,10 @@ public class TmdbTvDetailDTO {
     public void setId(Long id) { this.id = id; }
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
+    public String getOriginalName() { return originalName; }
+    public void setOriginalName(String originalName) { this.originalName = originalName; }
+    public String getOriginalLanguage() { return originalLanguage; }
+    public void setOriginalLanguage(String originalLanguage) { this.originalLanguage = originalLanguage; }
     public String getOverview() { return overview; }
     public void setOverview(String overview) { this.overview = overview; }
     public String getTagline() { return tagline; }

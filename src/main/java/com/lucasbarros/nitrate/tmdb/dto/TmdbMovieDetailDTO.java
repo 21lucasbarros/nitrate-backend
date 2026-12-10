@@ -13,6 +13,13 @@ public class TmdbMovieDetailDTO {
     // conteúdo adulto: não é importado (TmdbImportService e SeriesService)
     private boolean adult;
     private String title;
+
+    // título e língua originais: sem tradução em pt-BR, o TMDB repete o original no `title`
+    @JsonProperty("original_title")
+    private String originalTitle;
+
+    @JsonProperty("original_language")
+    private String originalLanguage;
     private String overview;
 
     @JsonProperty("release_date")
@@ -47,6 +54,10 @@ public class TmdbMovieDetailDTO {
     public void setId(Long id) { this.id = id; }
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }
+    public String getOriginalTitle() { return originalTitle; }
+    public void setOriginalTitle(String originalTitle) { this.originalTitle = originalTitle; }
+    public String getOriginalLanguage() { return originalLanguage; }
+    public void setOriginalLanguage(String originalLanguage) { this.originalLanguage = originalLanguage; }
     public String getOverview() { return overview; }
     public void setOverview(String overview) { this.overview = overview; }
     public String getReleaseDate() { return releaseDate; }
