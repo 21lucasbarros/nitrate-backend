@@ -15,6 +15,7 @@ public class RecommendationResultDTO implements Serializable {
     private String posterPath;
     private Double score;
     private List<String> reasons;
+    private String explanation;
 
     public RecommendationResultDTO() {
     }
@@ -27,6 +28,7 @@ public class RecommendationResultDTO implements Serializable {
         this.posterPath = result.getMovie().getPosterPath();
         this.score = result.getScore();
         this.reasons = result.getReasons();
+        this.explanation = result.getExplanation();
     }
 
     public Long getMovieId() {
@@ -59,6 +61,14 @@ public class RecommendationResultDTO implements Serializable {
 
     public void setReasons(List<String> reasons) {
         this.reasons = reasons;
+    }
+
+    public String getExplanation() {
+        return explanation;
+    }
+
+    public void setExplanation(String explanation) {
+        this.explanation = explanation;
     }
 
     public Integer getReleaseYear() {

@@ -16,6 +16,8 @@ public class UserPreferences {
     private Map<ConnectionType, Double> connectionTypeMultipliers = new HashMap<>();
     // na medição, as curtidas da própria pessoa não entram no "quem curtiu também curtiu"
     private Long ignoredUserId;
+    // afinidades descobertas no diário e contexto de gêneros (controle de favoritos)
+    private PersonAffinityProfile affinityProfile = PersonAffinityProfile.VAZIO;
 
     private static final double FAVORITE_BOOST = 1.6;
 
@@ -93,5 +95,13 @@ public class UserPreferences {
 
     public void setIgnoredUserId(Long ignoredUserId) {
         this.ignoredUserId = ignoredUserId;
+    }
+
+    public PersonAffinityProfile getAffinityProfile() {
+        return affinityProfile;
+    }
+
+    public void setAffinityProfile(PersonAffinityProfile affinityProfile) {
+        this.affinityProfile = affinityProfile == null ? PersonAffinityProfile.VAZIO : affinityProfile;
     }
 }

@@ -11,8 +11,14 @@ import com.lucasbarros.nitrate.entities.User;
 import com.lucasbarros.nitrate.graph.ConnectionType;
 import com.lucasbarros.nitrate.graph.MovieGraph;
 import com.lucasbarros.nitrate.graph.MovieGraphCache;
+import com.lucasbarros.nitrate.recommender.MmrDiversifier;
+import com.lucasbarros.nitrate.recommender.PersonAffinityProfile;
 import com.lucasbarros.nitrate.recommender.RecommendationEngine;
+import com.lucasbarros.nitrate.recommender.RecommendationExplainer;
+import com.lucasbarros.nitrate.recommender.RecommendationExplainer.Contexto;
+import com.lucasbarros.nitrate.recommender.RecommendationExplainer.NivelSinal;
 import com.lucasbarros.nitrate.recommender.RecommendationResult;
+import com.lucasbarros.nitrate.recommender.SeedSelector;
 import com.lucasbarros.nitrate.recommender.UserPreferences;
 import com.lucasbarros.nitrate.repositories.DismissedRecommendationRepository;
 import com.lucasbarros.nitrate.repositories.FavoritePersonRepository;
@@ -31,8 +37,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -64,11 +72,11 @@ public class RecommendationService {
 
     /** uma linha do diário, só com o que a recomendação usa */
     public record Registro(Long movieId, Double rating, boolean liked, LocalDate watchedOn, Instant createdAt) {
-        LocalDate data() {
+        public LocalDate data() {
             return watchedOn != null ? watchedOn : createdAt.atZone(ZoneOffset.UTC).toLocalDate();
         }
 
-        boolean positivo() {
+        public boolean positivo() {
             return liked || (rating != null && rating >= NOTA_MINIMA_SEMENTE);
         }
     }
@@ -81,9 +89,19 @@ public class RecommendationService {
 
     /** o que pode ser desligado na medição; na home vai tudo ligado */
     public record Ajustes(RecommendationEngine.Opcoes engine, Set<ConnectionType> tiposDesligados,
-                          boolean ignorarCurtidasDaPessoa) {
-        public static final Ajustes PADRAO = new Ajustes(RecommendationEngine.Opcoes.PADRAO, Set.of(), false);
+                          boolean ignorarCurtidasDaPessoa, boolean diversificacaoMmr, boolean sementesHibridas) {
+        public static final Ajustes PADRAO = new Ajustes(RecommendationEngine.Opcoes.PADRAO, Set.of(), false, true, true);
+        public static final Ajustes BASELINE = new Ajustes(RecommendationEngine.Opcoes.BASELINE, Set.of(), false, false, false);
+
+        public Ajustes(RecommendationEngine.Opcoes engine, Set<ConnectionType> tiposDesligados,
+                       boolean ignorarCurtidasDaPessoa) {
+            this(engine, tiposDesligados, ignorarCurtidasDaPessoa, true, true);
+        }
     }
+
+    private final SeedSelector seedSelector = new SeedSelector();
+    private final MmrDiversifier mmrDiversifier = new MmrDiversifier();
+    private final RecommendationExplainer explainer = new RecommendationExplainer();
 
     private record RecomendacoesEmCache(List<RecommendationResultDTO> resultado, Instant em) {}
 
@@ -183,24 +201,40 @@ public class RecommendationService {
         Set<Long> jaRegistrados = new HashSet<>();
         Map<Long, Double> sementes = new LinkedHashMap<>();
         Map<Long, Double> semNota = new LinkedHashMap<>();
+        Map<Long, NivelSinal> sinaisPorFilme = new HashMap<>();
         List<Long> rejeitados = new ArrayList<>();
+        Set<Long> filmesComOpiniaoRecente = new HashSet<>();
         for (Registro registro : registros) {
             Long id = registro.movieId();
             jaRegistrados.add(id);
-            // só os últimos filmes de que a pessoa gostou guiam o grafo: o gosto do momento,
-            // não o histórico inteiro (que deixava tudo "reforçado por 86 filmes curtidos")
             if (registro.positivo()) {
-                if (sementes.size() < MAX_SEMENTES) sementes.putIfAbsent(id, pesoDaSemente(registro, hoje));
+                filmesComOpiniaoRecente.add(id);
+                sinaisPorFilme.putIfAbsent(id, classificarSinalPositivo(registro));
+                if (!ajustes.sementesHibridas() && sementes.size() < MAX_SEMENTES) {
+                    sementes.putIfAbsent(id, pesoDaSemente(registro, hoje));
+                }
             } else if (registro.rating() == null) {
+                sinaisPorFilme.putIfAbsent(id, NivelSinal.ASSISTIU);
                 if (semNota.size() < MAX_SEMENTES) semNota.putIfAbsent(id, PESO_SEMENTE_SEM_NOTA * recencia(registro, hoje));
-            } else if (registro.rating() <= NOTA_MAXIMA_REJEICAO && rejeitados.size() < MAX_REJEITADOS) {
-                rejeitados.add(id);
+            } else if (registro.rating() <= NOTA_MAXIMA_REJEICAO) {
+                // só vira rejeição se a opinião mais recente desse filme ainda não foi positiva
+                if (filmesComOpiniaoRecente.add(id) && rejeitados.size() < MAX_REJEITADOS) {
+                    rejeitados.add(id);
+                }
+            } else {
+                filmesComOpiniaoRecente.add(id);
             }
+        }
+        int curtidasReais;
+        if (ajustes.sementesHibridas()) {
+            SeedSelector.Resultado selecionadas = seedSelector.selecionar(registros, grafo, hoje);
+            sementes = selecionadas.sementes();
+            curtidasReais = selecionadas.curtidasReais();
+        } else {
+            curtidasReais = sementes.size();
         }
         // um filme reassistido e curtido da segunda vez não é rejeição
         rejeitados.removeAll(sementes.keySet());
-        // quantas curtidas de verdade guiam o grafo: com poucas, as respostas do questionário mandam mais
-        int curtidasReais = sementes.size();
 
         // questionário do onboarding: os filmes que a pessoa marcou completam as vagas de semente.
         // Conforme ela curte filmes de verdade, eles perdem espaço até sumirem
@@ -209,6 +243,7 @@ public class RecommendationService {
         // disse que já viu: não faz sentido recomendar
         jaRegistrados.addAll(entrada.sementesDoQuestionario());
         for (Long id : entrada.sementesDoQuestionario()) {
+            sinaisPorFilme.putIfAbsent(id, NivelSinal.QUESTIONARIO);
             if (sementes.size() >= MAX_SEMENTES) break;
             sementes.putIfAbsent(id, PESO_SEMENTE_DO_QUESTIONARIO);
         }
@@ -244,6 +279,10 @@ public class RecommendationService {
                 preferencias.addFavoriteDirector(favorito.nome());
             }
         }
+        PersonAffinityProfile perfilAfinidade = PersonAffinityProfile.construir(registros, grafo, hoje);
+        if (ajustes.engine().controleFavoritos()) {
+            preferencias.setAffinityProfile(perfilAfinidade);
+        }
         for (ConnectionType tipo : ajustes.tiposDesligados()) {
             preferencias.setConnectionTypeMultipliers(tipo, 0);
         }
@@ -252,26 +291,38 @@ public class RecommendationService {
         }
 
         // pede mais que o necessário porque os já registrados (mas não curtidos), os que ainda não
-        // estrearam e os que estourarem o limite por diretor/franquia são descartados
+        // estrearam e os que forem reordenados/descartados na diversificação precisam de folga
         List<RecommendationResult> resultados = new RecommendationEngine(grafo, ajustes.engine())
-                .recommend(preferencias, TOP_N_USUARIO * 6 + jaRegistrados.size());
+                .recommend(preferencias, TOP_N_USUARIO * 8 + jaRegistrados.size());
         resultados = resultados.stream().filter(r -> r.getMovie().jaEstreou()).toList();
+        Map<Long, String> motivoQuizPorFilme = new HashMap<>();
         if (temGosto) {
-            resultados = comEmpurrao(resultados, prefs, curtidasReais);
+            resultados = comEmpurrao(resultados, prefs, curtidasReais, motivoQuizPorFilme);
         }
 
-        List<RecommendationResult> escolhidos = variados(resultados, jaRegistrados);
+        Long ignorarUsuario = ajustes.ignorarCurtidasDaPessoa() ? entrada.userId() : null;
+        List<RecommendationResult> escolhidos = ajustes.diversificacaoMmr()
+                ? mmrDiversifier.selecionar(resultados, jaRegistrados, grafo, TOP_N_USUARIO, ignorarUsuario)
+                : variados(resultados, jaRegistrados);
         if (temGosto && curtidasReais < MAX_SEMENTES) {
             escolhidos = garantirGosto(escolhidos, prefs, grafo, comNaoLancados(jaRegistrados, grafo));
         }
-        return escolhidos;
+        // gera justificativas personalizadas somente sobre a lista final (sem afetar pontuação ou ordem)
+        return explainer.explicar(escolhidos, new Contexto(sinaisPorFilme, perfilAfinidade, motivoQuizPorFilme));
+    }
+
+    private static NivelSinal classificarSinalPositivo(Registro registro) {
+        if (registro.rating() != null && (registro.rating() >= 5.0 || (registro.rating() >= 4.5 && registro.liked()))) {
+            return NivelSinal.ADOROU;
+        }
+        return NivelSinal.AVALIOU_BEM;
     }
 
     /**
      * Quanto uma semente pesa: a nota (5 estrelas vale mais que 3,5; a curtida soma) e quão recente
      * ela é (o filme de ontem diz mais do gosto de agora que o de dois anos atrás).
      */
-    static double pesoDaSemente(Registro registro, LocalDate hoje) {
+    public static double pesoDaSemente(Registro registro, LocalDate hoje) {
         double nota = registro.rating() != null ? 0.4 + 0.15 * registro.rating() : 1.0; // 3,5 → 0,93; 5 → 1,15
         if (registro.liked() && registro.rating() != null) nota += 0.1;
         return nota * recencia(registro, hoje);
@@ -314,20 +365,21 @@ public class RecommendationService {
      * a filmografia inteira do diretor de um deles.
      */
     private List<RecommendationResult> comEmpurrao(List<RecommendationResult> resultados, Preferencias prefs,
-                                                   int curtidasReais) {
+                                                   int curtidasReais, Map<Long, String> motivoQuizPorFilme) {
         double combina = curtidasReais == 0 ? 2.0 : curtidasReais < MAX_SEMENTES ? 1.5 : BONUS_GOSTO;
         double naoCombina = curtidasReais == 0 ? 0.4 : curtidasReais < MAX_SEMENTES ? 0.75 : 1.0;
         List<RecommendationResult> ajustados = new ArrayList<>(resultados.size());
         for (RecommendationResult r : resultados) {
             List<String> motivos = tasteMatcher.motivos(prefs, r.getMovie());
             if (motivos.isEmpty()) {
-                ajustados.add(new RecommendationResult(r.getMovie(), r.getScore() * naoCombina, r.getReasons()));
+                ajustados.add(new RecommendationResult(r.getMovie(), r.getScore() * naoCombina, r.getReasons(), r.getFactors()));
             } else {
+                motivoQuizPorFilme.put(r.getMovie().getId(), motivos.get(0));
                 // o motivo do questionário vem primeiro: é o que a pessoa reconhece como dela
                 List<String> razoes = new ArrayList<>();
                 razoes.add("combina com o que você curte: " + motivos.get(0));
                 razoes.addAll(r.getReasons());
-                ajustados.add(new RecommendationResult(r.getMovie(), r.getScore() * combina, razoes));
+                ajustados.add(new RecommendationResult(r.getMovie(), r.getScore() * combina, razoes, r.getFactors()));
             }
         }
         ajustados.sort(Comparator.comparingDouble(RecommendationResult::getScore).reversed());
@@ -371,13 +423,17 @@ public class RecommendationService {
     private List<RecommendationResult> porGosto(Preferencias prefs, MovieGraph grafo, Set<Long> excluir, int quantos) {
         List<Movie> filmes = tasteMatcher.melhores(prefs, grafo.getAllMovies(), excluir, quantos);
         List<RecommendationResult> resultados = new ArrayList<>(filmes.size());
+        Deque<String> templates = new ArrayDeque<>();
+        Deque<String> aberturas = new ArrayDeque<>();
         for (int i = 0; i < filmes.size(); i++) {
             Movie filme = filmes.get(i);
-            List<String> motivos = tasteMatcher.motivos(prefs, filme).stream()
+            List<String> motivosBrutos = tasteMatcher.motivos(prefs, filme);
+            List<String> motivos = motivosBrutos.stream()
                     .map(m -> "porque você curte " + m)
                     .toList();
+            String explicacao = explainer.explicarQuestionario(motivosBrutos, filme.getId(), i, templates, aberturas);
             // pontuação só para manter a ordem; o front não mostra
-            resultados.add(new RecommendationResult(filme, filmes.size() - i, motivos));
+            resultados.add(new RecommendationResult(filme, filmes.size() - i, motivos, List.of(), explicacao));
         }
         return resultados;
     }
@@ -395,6 +451,11 @@ public class RecommendationService {
 
         RecommendationEngine engine = new RecommendationEngine(grafo);
         List<RecommendationResult> resultados = engine.recommend(preferencias, TOP_N_PADRAO);
+        Map<Long, NivelSinal> sinais = new HashMap<>();
+        for (Long id : request.getLikedMovieIds()) {
+            sinais.put(id, NivelSinal.AVALIOU_BEM);
+        }
+        resultados = explainer.explicar(resultados, new Contexto(sinais, PersonAffinityProfile.VAZIO, Map.of()));
 
         List<RecommendationResultDTO> dtos = new ArrayList<>();
         for (RecommendationResult resultado : resultados) {

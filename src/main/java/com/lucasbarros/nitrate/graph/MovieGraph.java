@@ -237,4 +237,167 @@ public class MovieGraph {
     public Movie getMovie(Long id) {
         return porId.get(id);
     }
+
+    /** peso IDF do gênero no catálogo (entre PESO_MINIMO_GENERO e 1.0) */
+    public double raridadeDoGenero(Genre genero) {
+        if (genero == null) return PESO_MINIMO_GENERO;
+        List<Movie> candidatos = byGenre.get(chave(genero.getId(), genero.getName()));
+        if (candidatos == null || candidatos.isEmpty()) return 1.0;
+        return raridadeDoGenero(candidatos.size());
+    }
+
+    /** quantas pessoas curtiram/avaliaram bem este filme no grafo */
+    public int totalCurtidas(Long movieId) {
+        if (movieId == null) return 0;
+        int[] usuarios = quemCurtiu.get(movieId);
+        return usuarios == null ? 0 : usuarios.length;
+    }
+
+    /** total de pessoas com pelo menos uma curtida no grafo */
+    public int totalUsuariosComCurtidas() {
+        return curtidasPorUsuario.size();
+    }
+
+    /**
+     * Semelhança colaborativa (CO_LIKED) entre dois filmes, em [0, 1].
+     * Os arrays em quemCurtiu são estritamente crescentes (inseridos por índice de usuário),
+     * então a interseção roda em O(|A| + |B|) sem alocar coleções.
+     */
+    public double similaridadePorCurtidas(Movie a, Movie b, Long ignorarUsuario) {
+        if (a == null || b == null || a.equals(b)) return 0.0;
+        int[] curtiuA = quemCurtiu.get(a.getId());
+        int[] curtiuB = quemCurtiu.get(b.getId());
+        if (curtiuA == null || curtiuB == null) return 0.0;
+
+        int ignorado = ignorarUsuario == null ? -1 : indicePorUsuario.getOrDefault(ignorarUsuario, -1);
+        int i = 0;
+        int j = 0;
+        int comum = 0;
+        boolean ignoradoEmA = false;
+        boolean ignoradoEmB = false;
+
+        while (i < curtiuA.length && j < curtiuB.length) {
+            int ua = curtiuA[i];
+            int ub = curtiuB[j];
+            if (ua == ignorado) { ignoradoEmA = true; i++; continue; }
+            if (ub == ignorado) { ignoradoEmB = true; j++; continue; }
+            if (ua == ub) {
+                comum++;
+                i++;
+                j++;
+            } else if (ua < ub) {
+                i++;
+            } else {
+                j++;
+            }
+        }
+        while (i < curtiuA.length) {
+            if (curtiuA[i++] == ignorado) ignoradoEmA = true;
+        }
+        while (j < curtiuB.length) {
+            if (curtiuB[j++] == ignorado) ignoradoEmB = true;
+        }
+
+        if (comum < MINIMO_CURTIDAS_EM_COMUM) return 0.0;
+        int totalA = curtiuA.length - (ignoradoEmA ? 1 : 0);
+        int totalB = curtiuB.length - (ignoradoEmB ? 1 : 0);
+        if (totalA <= 0 || totalB <= 0) return 0.0;
+
+        double cosseno = comum / Math.sqrt((double) totalA * totalB);
+        double confianca = comum / (comum + ENCOLHIMENTO_CURTIDAS);
+        return Math.min(1.0, cosseno * ESCALA_COSSENO) * confianca;
+    }
+
+    /**
+     * Similaridade estrutural e colaborativa entre dois filmes no grafo, em [0, 1].
+     * Usada pela diversificação (MMR), seleção diversificada de sementes e métrica ILD.
+     */
+    public double similaridadeEntre(Movie a, Movie b) {
+        return similaridadeEntre(a, b, null);
+    }
+
+    public double similaridadeEntre(Movie a, Movie b, Long ignorarUsuario) {
+        if (a == null || b == null) return 0.0;
+        if (a.equals(b)) return 1.0;
+
+        double sim = 0.0;
+
+        // 1. Mesma franquia
+        if (a.getFranchise() != null && b.getFranchise() != null
+                && chave(a.getFranchise().getId(), a.getFranchise().getName())
+                .equals(chave(b.getFranchise().getId(), b.getFranchise().getName()))) {
+            sim += 0.55;
+        }
+
+        // 2. Mesmo diretor
+        boolean mesmoDiretor = a.getDirector() != null && b.getDirector() != null
+                && chave(a.getDirector().getId(), a.getDirector().getName())
+                .equals(chave(b.getDirector().getId(), b.getDirector().getName()));
+        if (mesmoDiretor) {
+            sim += 0.38;
+        }
+
+        // 3. Atores em comum (ponderados pelo menor papel em cada par)
+        double simAtores = 0.0;
+        double maiorPapelComum = 0.0;
+        if (!a.getCast().isEmpty() && !b.getCast().isEmpty()) {
+            Map<String, Double> papeisA = new HashMap<>();
+            for (MovieCast mc : a.getCast()) {
+                String k = chave(mc.getActor().getId(), mc.getActor().getName());
+                papeisA.merge(k, mc.getRole().getRelevance(), Math::max);
+            }
+            for (MovieCast mc : b.getCast()) {
+                String k = chave(mc.getActor().getId(), mc.getActor().getName());
+                Double papelA = papeisA.get(k);
+                if (papelA != null) {
+                    double fator = Math.min(papelA, mc.getRole().getRelevance());
+                    if (fator > maiorPapelComum) {
+                        // o ator mais forte contribui 0.34, adicionais 0.12 cada
+                        simAtores += maiorPapelComum * 0.12;
+                        maiorPapelComum = fator;
+                    } else {
+                        simAtores += fator * 0.12;
+                    }
+                }
+            }
+            simAtores += maiorPapelComum * 0.34;
+            sim += Math.min(0.50, simAtores);
+        }
+
+        // 4. Combinação repetida de diretor + ator relevante (ex.: Scorsese + De Niro)
+        if (mesmoDiretor && maiorPapelComum >= 0.6) {
+            sim += 0.15;
+        }
+
+        // 5. Gêneros em comum (Jaccard ponderado por IDF)
+        if (!a.getGenres().isEmpty() && !b.getGenres().isEmpty()) {
+            Map<String, Double> pesosA = new HashMap<>();
+            for (Genre g : a.getGenres()) {
+                pesosA.put(chave(g.getId(), g.getName()), raridadeDoGenero(g));
+            }
+            double intersecao = 0.0;
+            double uniao = 0.0;
+            for (double p : pesosA.values()) uniao += p;
+            for (Genre g : b.getGenres()) {
+                String k = chave(g.getId(), g.getName());
+                double p = raridadeDoGenero(g);
+                if (pesosA.containsKey(k)) {
+                    intersecao += p;
+                } else {
+                    uniao += p;
+                }
+            }
+            if (uniao > 0) {
+                sim += 0.22 * (intersecao / uniao);
+            }
+        }
+
+        // 6. Similaridade colaborativa (CO_LIKED)
+        double coLiked = similaridadePorCurtidas(a, b, ignorarUsuario);
+        if (coLiked > 0) {
+            sim += 0.20 * coLiked;
+        }
+
+        return Math.min(1.0, sim);
+    }
 }
