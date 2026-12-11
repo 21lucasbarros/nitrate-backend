@@ -20,6 +20,11 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     List<Review> findByUserOrderByCreatedAtDesc(User user);
     Page<Review> findByUser(User user, Pageable pageable);
     Page<Review> findByUserAndTextIsNotNull(User user, Pageable pageable);
+    // diário filtrado por ano: o que foi assistido entre as duas datas, inclusive
+    Page<Review> findByUserAndWatchedOnBetween(User user, LocalDate de, LocalDate ate, Pageable pageable);
+    Page<Review> findByUserAndTextIsNotNullAndWatchedOnBetween(User user, LocalDate de, LocalDate ate, Pageable pageable);
+    long countByUserAndWatchedOnBetween(User user, LocalDate de, LocalDate ate);
+    long countByUserAndTextIsNotNullAndWatchedOnBetween(User user, LocalDate de, LocalDate ate);
     List<Review> findByMovieOrderByCreatedAtDesc(Movie movie);
     // reviews públicas do filme: só as mais recentes (um filme muito registrado não vira uma resposta gigante)
     List<Review> findByMovieOrderByCreatedAtDesc(Movie movie, Pageable pageable);

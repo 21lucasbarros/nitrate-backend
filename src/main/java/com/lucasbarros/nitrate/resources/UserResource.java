@@ -437,14 +437,17 @@ public class UserResource {
         return userService.reviews(username, page, size, withText);
     }
 
-    // aba Reviews do perfil: filmes e séries juntos; type = filmes, series ou vazio (tudo)
+    // aba Reviews do perfil: filmes e séries juntos; type = filmes, series ou vazio (tudo); year = só esse ano
     @GetMapping("/{username}/diary")
     public PageDTO<DiaryEntryDTO> diario(@PathVariable String username,
                                          @RequestParam(defaultValue = "0") int page,
                                          @RequestParam(defaultValue = "30") int size,
                                          @RequestParam(defaultValue = "false") boolean withText,
-                                         @RequestParam(required = false) String type) {
-        return userService.diario(username, page, size, withText, UserService.TipoDiario.de(type));
+                                         @RequestParam(required = false) String type,
+                                         @RequestParam(required = false) Integer year) {
+        // ano fora do razoável vira o diário inteiro, em vez de um LocalDate inválido
+        Integer ano = year != null && year >= 1870 && year <= 9999 ? year : null;
+        return userService.diario(username, page, size, withText, UserService.TipoDiario.de(type), ano);
     }
 
     // todos os filmes assistidos, sem repetir reassistidos; ordem: lancamento (padrão), lancamento-antigos,

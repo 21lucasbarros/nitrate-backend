@@ -144,38 +144,48 @@ public class UserService {
     /**
      * Diário paginado com filmes e séries juntos, do que assistiu por último para trás. Filmes e séries
      * ficam em tabelas separadas: para a página N, vêm as (N+1)·tamanho primeiras de cada uma, na mesma
-     * ordem, e a junção é cortada no lugar da página.
+     * ordem, e a junção é cortada no lugar da página. `ano`: só os registros assistidos nesse ano (nulo = tudo).
      */
     @Transactional(readOnly = true)
-    public PageDTO<DiaryEntryDTO> diario(String username, int pagina, int tamanho, boolean comTexto, TipoDiario tipo) {
+    public PageDTO<DiaryEntryDTO> diario(String username, int pagina, int tamanho, boolean comTexto, TipoDiario tipo, Integer ano) {
         User user = buscarPorUsername(username);
         int size = Math.min(Math.max(1, tamanho), TAMANHO_MAX_PAGINA);
         int page = Math.max(0, pagina);
         boolean filmes = tipo != TipoDiario.SERIES;
         boolean series = tipo != TipoDiario.FILMES;
+        LocalDate de = ano == null ? null : LocalDate.of(ano, 1, 1);
+        LocalDate ate = ano == null ? null : LocalDate.of(ano, 12, 31);
 
-        long totalFilmes = !filmes ? 0 : comTexto ? reviewRepository.countByUserAndTextIsNotNull(user) : reviewRepository.countByUser(user);
-        long totalSeries = !series ? 0 : comTexto ? seriesReviewRepository.countByUserAndTextIsNotNull(user) : seriesReviewRepository.countByUser(user);
+        long totalFilmes = !filmes ? 0 : ano != null
+                ? (comTexto ? reviewRepository.countByUserAndTextIsNotNullAndWatchedOnBetween(user, de, ate) : reviewRepository.countByUserAndWatchedOnBetween(user, de, ate))
+                : (comTexto ? reviewRepository.countByUserAndTextIsNotNull(user) : reviewRepository.countByUser(user));
+        long totalSeries = !series ? 0 : ano != null
+                ? (comTexto ? seriesReviewRepository.countByUserAndTextIsNotNullAndWatchedOnBetween(user, de, ate) : seriesReviewRepository.countByUserAndWatchedOnBetween(user, de, ate))
+                : (comTexto ? seriesReviewRepository.countByUserAndTextIsNotNull(user) : seriesReviewRepository.countByUser(user));
         long total = totalFilmes + totalSeries;
         int totalPages = (int) ((total + size - 1) / size);
         long inicio = (long) page * size;
         if (inicio >= total) return new PageDTO<>(List.of(), page, size, total, totalPages);
 
-        int ate = (int) Math.min(inicio + size, total);
+        int fim = (int) Math.min(inicio + size, total);
         // nulls last nos dois lados: o banco e o comparador precisam concordar na ordem
-        PageRequest topo = PageRequest.of(0, ate,
+        PageRequest topo = PageRequest.of(0, fim,
                 Sort.by(Sort.Order.desc("watchedOn").nullsLast(), Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
         List<ItemDoDiario> itens = new ArrayList<>();
         if (totalFilmes > 0) {
-            (comTexto ? reviewRepository.findByUserAndTextIsNotNull(user, topo) : reviewRepository.findByUser(user, topo))
+            (ano != null
+                    ? (comTexto ? reviewRepository.findByUserAndTextIsNotNullAndWatchedOnBetween(user, de, ate, topo) : reviewRepository.findByUserAndWatchedOnBetween(user, de, ate, topo))
+                    : (comTexto ? reviewRepository.findByUserAndTextIsNotNull(user, topo) : reviewRepository.findByUser(user, topo)))
                     .forEach(r -> itens.add(new ItemDoDiario(r.getWatchedOn(), r.getCreatedAt(), DiaryEntryDTO.filme(new ReviewDTO(r)))));
         }
         if (totalSeries > 0) {
-            (comTexto ? seriesReviewRepository.findByUserAndTextIsNotNull(user, topo) : seriesReviewRepository.findByUser(user, topo))
+            (ano != null
+                    ? (comTexto ? seriesReviewRepository.findByUserAndTextIsNotNullAndWatchedOnBetween(user, de, ate, topo) : seriesReviewRepository.findByUserAndWatchedOnBetween(user, de, ate, topo))
+                    : (comTexto ? seriesReviewRepository.findByUserAndTextIsNotNull(user, topo) : seriesReviewRepository.findByUser(user, topo)))
                     .forEach(r -> itens.add(new ItemDoDiario(r.getWatchedOn(), r.getCreatedAt(), DiaryEntryDTO.serie(new SeriesReviewDTO(r)))));
         }
         itens.sort(ORDEM_DO_DIARIO);
-        List<DiaryEntryDTO> dtos = itens.subList((int) inicio, Math.min(ate, itens.size())).stream().map(ItemDoDiario::dto).toList();
+        List<DiaryEntryDTO> dtos = itens.subList((int) inicio, Math.min(fim, itens.size())).stream().map(ItemDoDiario::dto).toList();
         return new PageDTO<>(dtos, page, size, total, totalPages);
     }
 

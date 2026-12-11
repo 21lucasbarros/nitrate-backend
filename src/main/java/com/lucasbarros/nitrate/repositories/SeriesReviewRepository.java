@@ -35,6 +35,11 @@ public interface SeriesReviewRepository extends JpaRepository<SeriesReview, Long
     Page<SeriesReview> findByUserAndTextIsNotNull(User user, Pageable pageable);
     long countByUser(User user);
     long countByUserAndTextIsNotNull(User user);
+    // diário filtrado por ano: o que foi assistido entre as duas datas, inclusive
+    Page<SeriesReview> findByUserAndWatchedOnBetween(User user, LocalDate de, LocalDate ate, Pageable pageable);
+    Page<SeriesReview> findByUserAndTextIsNotNullAndWatchedOnBetween(User user, LocalDate de, LocalDate ate, Pageable pageable);
+    long countByUserAndWatchedOnBetween(User user, LocalDate de, LocalDate ate);
+    long countByUserAndTextIsNotNullAndWatchedOnBetween(User user, LocalDate de, LocalDate ate);
     // quantas séries diferentes a pessoa registrou (a aba Séries do perfil)
     @Query("select count(distinct r.series) from SeriesReview r where r.user = :user")
     long countSeriesDistintas(@Param("user") User user);
