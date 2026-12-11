@@ -20,6 +20,8 @@ public class UserProfileDTO {
     // séries: quantas a pessoa registrou (sem repetir) e quantas estão na watchlist de séries
     private long seriesCount;
     private long seriesWatchlistCount;
+    // filmes diferentes assistidos no ano corrente (reassistir não conta de novo)
+    private long filmsThisYearCount;
     private long followersCount;
     private long followingCount;
     private List<MovieDTO> favorites;
@@ -101,6 +103,7 @@ public class UserProfileDTO {
     public String getPendingEmail() { return pendingEmail; }
     public long getSeriesCount() { return seriesCount; }
     public long getSeriesWatchlistCount() { return seriesWatchlistCount; }
+    public long getFilmsThisYearCount() { return filmsThisYearCount; }
     public Boolean getRelicsHidden() { return relicsHidden; }
     public Boolean getBlockedByMe() { return blockedByMe; }
 
@@ -123,6 +126,11 @@ public class UserProfileDTO {
     public UserProfileDTO comSeries(long seriesCount, long seriesWatchlistCount) {
         this.seriesCount = seriesCount;
         this.seriesWatchlistCount = seriesWatchlistCount;
+        return this;
+    }
+
+    public UserProfileDTO comFilmesNoAno(long filmsThisYearCount) {
+        this.filmsThisYearCount = filmsThisYearCount;
         return this;
     }
 

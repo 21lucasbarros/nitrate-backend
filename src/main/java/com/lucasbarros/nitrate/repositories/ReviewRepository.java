@@ -57,6 +57,9 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     // filmes diferentes no diário (reassistir não conta duas vezes)
     @Query("select count(distinct r.movie) from Review r where r.user = :user")
     long countFilmesDistintos(@Param("user") User user);
+    // filmes diferentes assistidos a partir de `desde` (o "este ano" do perfil)
+    @Query("select count(distinct r.movie) from Review r where r.user = :user and r.watchedOn >= :desde")
+    long countFilmesDistintosDesde(@Param("user") User user, @Param("desde") LocalDate desde);
     long countByUserAndTextIsNotNull(User user);
     long countByUserAndLikedTrue(User user);
 

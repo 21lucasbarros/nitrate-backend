@@ -31,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -52,6 +53,9 @@ public class UserService {
     @Autowired private BadgeService badgeService;
     @Autowired private AdminAccess adminAccess;
     @Autowired private EmailTokenRepository emailTokenRepository;
+
+    // o "este ano" do perfil vira em 1º de janeiro no horário de Brasília
+    private static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
 
     /** `quemVe`: usuário logado (ou nulo), para dizer se ele segue este perfil e se é seguido por ele */
     @Transactional(readOnly = true)
@@ -90,6 +94,7 @@ public class UserService {
                 admin,
                 proprio ? user.getEmail() : null)
                 .comSeries(seriesReviewRepository.countSeriesDistintas(user), seriesWatchlistRepository.countByUser(user))
+                .comFilmesNoAno(reviewRepository.countFilmesDistintosDesde(user, LocalDate.now(FUSO).withDayOfYear(1)))
                 .comVerificado(NitrateAccountService.ehConta(user));
         if (proprio) {
             String pendente = emailTokenRepository
