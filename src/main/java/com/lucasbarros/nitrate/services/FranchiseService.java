@@ -39,6 +39,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 
 /**
@@ -894,12 +895,27 @@ public class FranchiseService implements ApplicationRunner {
     private static final Duration VALIDADE_CATALOGO_INCOMPLETO = Duration.ofMinutes(5);
     private record CatalogoEmCache(List<FranchiseCatalogItemDTO> itens, Instant valeAte) {}
     private volatile CatalogoEmCache cacheCatalogo;
+    // ReentrantLock e não synchronized: montar o catálogo espera as virtual threads do executor, e
+    // um synchronized esperando prende a thread do sistema que as rodaria. Com 1 vCPU no servidor
+    // só existe uma, e a API inteira travou (nenhuma requisição andava, nem o /health)
+    private final ReentrantLock montagemCatalogo = new ReentrantLock();
 
     /** GET /franchises: as franquias do catálogo, na ordem do arquivo */
-    public synchronized List<FranchiseCatalogItemDTO> catalogo() {
+    public List<FranchiseCatalogItemDTO> catalogo() {
         CatalogoEmCache emCache = cacheCatalogo;
         if (emCache != null && emCache.valeAte().isAfter(Instant.now())) return emCache.itens();
+        // a primeira requisição monta; as que chegarem juntas esperam e usam a mesma lista
+        montagemCatalogo.lock();
+        try {
+            emCache = cacheCatalogo;
+            if (emCache != null && emCache.valeAte().isAfter(Instant.now())) return emCache.itens();
+            return montarCatalogo();
+        } finally {
+            montagemCatalogo.unlock();
+        }
+    }
 
+    private List<FranchiseCatalogItemDTO> montarCatalogo() {
         Map<Long, Franchise> linhas = new HashMap<>();
         franchiseRepository.findByTmdbCollectionIdIn(CATALOGO.todas().stream().map(Entrada::principal).toList())
                 .forEach(f -> linhas.putIfAbsent(f.getTmdbCollectionId(), f));

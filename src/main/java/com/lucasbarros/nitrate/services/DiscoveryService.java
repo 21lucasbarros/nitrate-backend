@@ -50,6 +50,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -98,7 +99,9 @@ public class DiscoveryService {
 
     private volatile PoolEmMemoria cache;
     private final AtomicBoolean atualizando = new AtomicBoolean(false);
-    private final Object travaColdStart = new Object();
+    // ReentrantLock e não synchronized: a coleta espera as virtual threads da busca em paralelo, e um
+    // synchronized esperando prende a thread do sistema que as rodaria (com 1 vCPU, trava a API toda)
+    private final ReentrantLock travaColdStart = new ReentrantLock();
 
     public record ResultadoAtualizacao(int candidatosNoPool, Instant atualizadoEm) {}
 
@@ -194,7 +197,8 @@ public class DiscoveryService {
 
         if (atual == null || atual.itens().isEmpty()) {
             // cold start absoluto: roda só a fase rápida (~500ms em paralelo) e enriquece RT/diretores depois
-            synchronized (travaColdStart) {
+            travaColdStart.lock();
+            try {
                 atual = cache;
                 if (atual == null || atual.itens().isEmpty()) {
                     BaseColetada base = coletarBaseRapida();
@@ -205,6 +209,8 @@ public class DiscoveryService {
                         agendarEnriquecimento(base);
                     }
                 }
+            } finally {
+                travaColdStart.unlock();
             }
             return atual != null ? atual : new PoolEmMemoria(List.of(), agora);
         }

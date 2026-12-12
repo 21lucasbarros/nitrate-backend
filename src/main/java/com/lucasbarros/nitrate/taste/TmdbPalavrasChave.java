@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Os filmes mais populares de cada palavra-chave, buscados no TMDB e guardados por um dia.
@@ -43,6 +44,9 @@ public class TmdbPalavrasChave implements PalavrasChave {
     private TmdbClient tmdbClient;
 
     private final Map<Integer, Lista> listas = new ConcurrentHashMap<>();
+    // ReentrantLock e não synchronized: a busca espera o TMDB, e com virtual threads um synchronized
+    // esperando a rede prende a thread do sistema
+    private final ReentrantLock busca = new ReentrantLock();
 
     /** busca os musicais logo que a aplicação sobe, para a primeira grade do dia não esperar o TMDB */
     @EventListener(ApplicationReadyEvent.class)
@@ -67,7 +71,8 @@ public class TmdbPalavrasChave implements PalavrasChave {
                 .isAfter(agora);
         if (valida) return atual;
         // a primeira requisição do dia busca; as que chegarem juntas esperam a mesma busca
-        synchronized (this) {
+        busca.lock();
+        try {
             atual = listas.get(palavraChave);
             valida = atual != null && atual.em().plus(atual.tmdbIds().isEmpty() ? ESPERA_APOS_FALHA : VALIDADE)
                     .isAfter(agora);
@@ -75,6 +80,8 @@ public class TmdbPalavrasChave implements PalavrasChave {
             Lista nova = buscar(palavraChave, atual);
             listas.put(palavraChave, nova);
             return nova;
+        } finally {
+            busca.unlock();
         }
     }
 

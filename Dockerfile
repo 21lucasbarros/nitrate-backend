@@ -19,8 +19,10 @@ COPY --from=build /app/target/nitrate-*.jar app.jar
 USER nitrate
 
 ENV SPRING_PROFILES_ACTIVE=prod
-# usa até 75% da memória do container para o heap (o grafo fica em memória)
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=75"
+# usa até 75% da memória do container para o heap (o grafo fica em memória).
+# As virtual threads rodam sobre uma thread do sistema por CPU, e o servidor tem 1 vCPU: uma só
+# thread presa (synchronized esperando algo) parava a API inteira. Com 4, sobra folga
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=75 -Djdk.virtualThreadScheduler.parallelism=4"
 
 EXPOSE 8080
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
