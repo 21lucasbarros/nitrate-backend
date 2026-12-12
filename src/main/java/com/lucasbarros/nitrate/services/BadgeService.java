@@ -11,6 +11,7 @@ import com.lucasbarros.nitrate.repositories.UserBadgeRepository;
 import com.lucasbarros.nitrate.repositories.UserRepository;
 import com.lucasbarros.nitrate.services.exceptions.ResourceNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +26,8 @@ import java.util.Objects;
 public class BadgeService {
 
     private static final int NOTA_MAX = 140;
+    // o painel mostra só os selos mais recentes
+    private static final int PAINEL_MAX = 200;
 
     @Autowired private UserBadgeRepository userBadgeRepository;
     @Autowired private UserRepository userRepository;
@@ -58,7 +61,7 @@ public class BadgeService {
 
     @Transactional(readOnly = true)
     public List<AdminBadgeAwardDTO> todos() {
-        return userBadgeRepository.findAllByOrderByAwardedAtDesc().stream()
+        return userBadgeRepository.findAllByOrderByAwardedAtDescIdDesc(PageRequest.of(0, PAINEL_MAX)).stream()
                 .filter(b -> b.getType() != null)
                 .map(b -> new AdminBadgeAwardDTO(new UserSummaryDTO(b.getUser()), new BadgeDTO(b)))
                 .toList();

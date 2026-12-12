@@ -2,6 +2,8 @@ package com.lucasbarros.nitrate.repositories;
 
 import com.lucasbarros.nitrate.entities.User;
 import com.lucasbarros.nitrate.entities.UserAchievement;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -25,7 +27,9 @@ public interface UserAchievementRepository extends JpaRepository<UserAchievement
 
     List<UserAchievement> findByUserOrderByAchievedAtDesc(User user);
     List<UserAchievement> findByUserAndHiddenFalseOrderByAchievedAtDesc(User user);
-    List<UserAchievement> findAllByOrderByAchievedAtDesc();
+    // painel de admin: as mais recentes, já com a conta (sem uma consulta por conquista)
+    @EntityGraph(attributePaths = "user")
+    List<UserAchievement> findAllByOrderByAchievedAtDescIdDesc(Pageable pageable);
     Optional<UserAchievement> findByUserAndTypeAndPersonTmdbId(User user, String type, Long personTmdbId);
 
     // raridade das relíquias: quantas contas têm cada uma. Linhas: [String type, Long personTmdbId, Long contas]

@@ -27,6 +27,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -91,6 +92,8 @@ public class AchievementService {
     // agendada. No máximo uma por conta na fila; um registro novo só soma o filme a ela
     private final Map<Long, Set<Long>> conferenciasPendentes = new ConcurrentHashMap<>();
     private static final int FILMES_POR_CONFERENCIA_MAX = 20;
+    // o painel de admin mostra só as conquistas mais recentes
+    private static final int PAINEL_MAX = 200;
 
     /** página da pessoa: quanto você já viu e, se chegou a 100%, a conquista (criada aqui na hora) */
     public PersonProgressDTO progresso(User user, String ref) {
@@ -443,10 +446,11 @@ public class AchievementService {
         return enderecos;
     }
 
-    /** painel: todas as conquistas concedidas, da mais recente para a mais antiga */
+    /** painel: as últimas PAINEL_MAX conquistas concedidas, da mais recente para a mais antiga */
     @Transactional(readOnly = true)
     public List<AdminAchievementAwardDTO> todas() {
-        List<UserAchievement> conquistas = achievementRepository.findAllByOrderByAchievedAtDesc();
+        List<UserAchievement> conquistas = achievementRepository
+                .findAllByOrderByAchievedAtDescIdDesc(PageRequest.of(0, PAINEL_MAX));
         Map<Long, String> enderecos = enderecos(conquistas);
         return conquistas.stream()
                 .map(c -> new AdminAchievementAwardDTO(new UserSummaryDTO(c.getUser()), new AchievementDTO(c, enderecos.get(c.getId()))))
