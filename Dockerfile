@@ -21,12 +21,12 @@ COPY --from=build /app/target/nitrate-*.jar app.jar
 USER nitrate
 
 ENV SPRING_PROFILES_ACTIVE=prod
-# usa até 75% da memória do container para o heap (o grafo fica em memória)
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=75"
-# as virtual threads rodam sobre uma thread do sistema por CPU, e o servidor tem 1 vCPU: uma só
-# thread presa (synchronized esperando algo) parava a API inteira. Com 4, sobra folga. Fica no
-# JAVA_TOOL_OPTIONS, que a JVM lê sozinha, porque o Coolify define o próprio JAVA_OPTS
-ENV JAVA_TOOL_OPTIONS="-Djdk.virtualThreadScheduler.parallelism=4"
+# Tudo no JAVA_TOOL_OPTIONS, que a JVM lê sozinha, porque o Coolify define o próprio JAVA_OPTS.
+# - heap de até 75% da memória do container (o grafo fica em memória); sem isso a JVM usa só 25%
+# - as virtual threads rodam sobre uma thread do sistema por CPU, e o servidor tem 1 vCPU: uma só
+#   thread presa (synchronized esperando algo) parava a API inteira. Com 4, sobra folga
+# - sem memória, a JVM sai e o Coolify sobe o container de novo, em vez de seguir meio viva
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Djdk.virtualThreadScheduler.parallelism=4"
 
 EXPOSE 8080
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
