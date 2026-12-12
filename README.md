@@ -6,7 +6,7 @@ O projeto ainda está em desenvolvimento e faz parte de uma aplicação maior. O
 
 ## Tecnologias
 
-- Java 21
+- Java 25
 - Spring Boot
 - Spring Web
 - Spring Data JPA
@@ -16,7 +16,7 @@ O projeto ainda está em desenvolvimento e faz parte de uma aplicação maior. O
 
 ## Configuração
 
-É necessário ter o JDK 21, PostgreSQL e, se for importar filmes, uma chave da API do TMDB.
+É necessário ter o JDK 25, PostgreSQL e, se for importar filmes, uma chave da API do TMDB.
 
 O arquivo `src/main/resources/application.yaml` usa estas variáveis:
 

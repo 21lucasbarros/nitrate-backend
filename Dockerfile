@@ -1,5 +1,5 @@
 # --- build: compila o jar com Maven ---
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /app
 
 # baixa as dependências primeiro: essa camada só é refeita quando o pom.xml muda
@@ -11,7 +11,7 @@ COPY src ./src
 RUN mvn -B -q package -DskipTests
 
 # --- runtime: só a JRE e o jar ---
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 WORKDIR /app
 
 RUN useradd --system --uid 10001 nitrate
