@@ -14,6 +14,8 @@ RUN mvn -B -q package -DskipTests
 FROM eclipse-temurin:25-jre
 WORKDIR /app
 
+# o healthcheck do Coolify roda curl ou wget dentro do container, e a imagem do Java 25 não traz nenhum
+RUN apt-get update && apt-get install -y --no-install-recommends wget && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10001 nitrate
 COPY --from=build /app/target/nitrate-*.jar app.jar
 USER nitrate
