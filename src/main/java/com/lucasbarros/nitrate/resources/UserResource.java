@@ -25,6 +25,7 @@ import com.lucasbarros.nitrate.dto.MovieListDTO;
 import com.lucasbarros.nitrate.dto.MessageDTO;
 import com.lucasbarros.nitrate.dto.MovieUserStateDTO;
 import com.lucasbarros.nitrate.dto.NotificationDTO;
+import com.lucasbarros.nitrate.dto.NotificationIdsDTO;
 import com.lucasbarros.nitrate.dto.PageDTO;
 import com.lucasbarros.nitrate.dto.PasswordChangeDTO;
 import com.lucasbarros.nitrate.dto.AnnualRetrospectiveDTO;
@@ -228,6 +229,29 @@ public class UserResource {
     @PostMapping("/me/notifications/read")
     public ResponseEntity<Void> marcarNotificacoesComoLidas(@AuthenticationPrincipal CustomUserDetails principal) {
         notificationService.marcarTodasComoLidas(principal.getUser());
+        return ResponseEntity.noContent().build();
+    }
+
+    // o X de cada notificação e o Limpar de uma categoria
+    @PostMapping("/me/notifications/dismiss")
+    public ResponseEntity<Void> dispensarNotificacoes(@AuthenticationPrincipal CustomUserDetails principal,
+                                                      @RequestBody NotificationIdsDTO request) {
+        notificationService.dispensar(principal.getUser(), request.ids());
+        return ResponseEntity.noContent().build();
+    }
+
+    // Limpar tudo: inclusive as antigas que não cabem na lista do sino
+    @DeleteMapping("/me/notifications")
+    public ResponseEntity<Void> dispensarTodasNotificacoes(@AuthenticationPrincipal CustomUserDetails principal) {
+        notificationService.dispensarTodas(principal.getUser());
+        return ResponseEntity.noContent().build();
+    }
+
+    // o Desfazer do sino
+    @PostMapping("/me/notifications/restore")
+    public ResponseEntity<Void> restaurarNotificacoes(@AuthenticationPrincipal CustomUserDetails principal,
+                                                      @RequestBody NotificationIdsDTO request) {
+        notificationService.restaurar(principal.getUser(), request.ids());
         return ResponseEntity.noContent().build();
     }
 

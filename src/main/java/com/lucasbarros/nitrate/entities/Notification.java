@@ -85,6 +85,9 @@ public class Notification implements Serializable {
     // nulo = ainda não lida
     private Instant readAt;
 
+    // preenchido = a pessoa tirou do sino; a linha fica para o radar não avisar da mesma estreia de novo
+    private Instant dismissedAt;
+
     public Notification() {
     }
 
@@ -185,6 +188,7 @@ public class Notification implements Serializable {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getReadAt() { return readAt; }
     public void setReadAt(Instant readAt) { this.readAt = readAt; }
+    public Instant getDismissedAt() { return dismissedAt; }
 
     @Override
     public boolean equals(Object o) {
