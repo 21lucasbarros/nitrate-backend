@@ -201,7 +201,37 @@ public class PersonService {
             return emCache.pessoa();
         }
         TmdbPersonDetailDTO pessoa = tmdbClient.buscarPessoaComFilmografia(personId);
-        if (pessoa != null) CacheLimitado.guardar(cacheFilmografia, personId, new FilmografiaEmCache(pessoa, Instant.now()));
+        if (pessoa != null) CacheLimitado.guardar(cacheFilmografia, personId, new FilmografiaEmCache(enxugar(pessoa), Instant.now()));
+        return pessoa;
+    }
+
+    /**
+     * Deixa na pessoa só os créditos que a página, as conquistas e o grafo leem: direção, atuação
+     * sem aparições como si mesmo e as séries da página, os mais conhecidos de cada. A resposta
+     * crua do TMDB traz a equipe inteira e toda participação em série (milhares de créditos em
+     * quem trabalha muito), e 5.000 delas no cache esgotavam o heap.
+     */
+    private TmdbPersonDetailDTO enxugar(TmdbPersonDetailDTO pessoa) {
+        TmdbPersonDetailDTO.Credits filmes = pessoa.getMovieCredits();
+        List<TmdbPersonCreditDTO> dirigidos = new ArrayList<>();
+        for (TmdbPersonCreditDTO credito : filmes.getCrew()) {
+            if ("Director".equals(credito.getJob())) dirigidos.add(credito);
+        }
+        List<TmdbPersonCreditDTO> atuados = new ArrayList<>();
+        for (TmdbPersonCreditDTO credito : filmes.getCast()) {
+            if (!ehAparicaoComoSiMesmo(credito)) atuados.add(credito);
+        }
+        filmes.setCrew(maisConhecidos(dirigidos, MAX_CREDITOS));
+        filmes.setCast(maisConhecidos(atuados, MAX_CREDITOS));
+
+        TmdbPersonDetailDTO.Credits series = pessoa.getTvCredits();
+        List<TmdbPersonCreditDTO> atuadas = new ArrayList<>();
+        for (TmdbPersonCreditDTO credito : series.getCast()) {
+            if (ehAparicaoComoSiMesmo(credito) || credito.getGenreIds().stream().anyMatch(GENEROS_FORA_DAS_SERIES::contains)) continue;
+            atuadas.add(credito);
+        }
+        series.setCast(maisConhecidos(atuadas, MAX_CREDITOS));
+        series.setCrew(new ArrayList<>());
         return pessoa;
     }
 
