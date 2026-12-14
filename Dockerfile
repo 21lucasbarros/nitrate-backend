@@ -28,7 +28,9 @@ ENV SPRING_PROFILES_ACTIVE=prod
 # - sem memória, a JVM sai e o Coolify sobe o container de novo, em vez de seguir meio viva
 # - antes de sair, grava o heap em /tmp/java_pid1.hprof para ver o que encheu (o restart mantém o
 #   arquivo; um novo deploy apaga). Com o arquivo lá, os próximos OOMs não gravam outro
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp -Djdk.virtualThreadScheduler.parallelism=4"
+# - `kill -3 1` no terminal do container imprime nos logs o que ocupa o heap, por classe (a imagem
+#   só tem a JRE, sem o jcmd)
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp -XX:+PrintClassHistogram -Djdk.virtualThreadScheduler.parallelism=4"
 
 EXPOSE 8080
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
