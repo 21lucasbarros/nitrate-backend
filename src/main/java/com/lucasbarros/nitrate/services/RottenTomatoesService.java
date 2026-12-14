@@ -17,7 +17,6 @@ import org.springframework.web.client.RestClientException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * As notas do Rotten Tomatoes de filmes e séries, pela Trakt. Nada vai para o banco: fica em memória
@@ -50,7 +49,7 @@ public class RottenTomatoesService {
 
     private record EmCache(RottenTomatoesDTO notas, Instant ate) {}
 
-    private final Map<Chave, EmCache> cache = new ConcurrentHashMap<>();
+    private final Map<Chave, EmCache> cache = CacheLimitado.novo(VALIDADE);
     private volatile Instant pausadoAte = Instant.EPOCH;
 
     public RottenTomatoesDTO doFilme(Long id) {
@@ -79,7 +78,7 @@ public class RottenTomatoesService {
 
         try {
             RottenTomatoesDTO notas = buscar(tipo, tmdbId);
-            CacheLimitado.guardar(cache, chave, new EmCache(notas, agora.plus(VALIDADE)));
+            cache.put(chave, new EmCache(notas, agora.plus(VALIDADE)));
             return notas;
         } catch (RestClientException e) {
             if (e instanceof HttpClientErrorException.TooManyRequests) {
@@ -90,7 +89,7 @@ public class RottenTomatoesService {
             }
             // a nota antiga (vencida) vale mais que nenhuma
             RottenTomatoesDTO notas = emCache != null ? emCache.notas() : RottenTomatoesDTO.vazio();
-            CacheLimitado.guardar(cache, chave, new EmCache(notas, agora.plus(VALIDADE_FALHA)));
+            cache.put(chave, new EmCache(notas, agora.plus(VALIDADE_FALHA)));
             return notas;
         }
     }

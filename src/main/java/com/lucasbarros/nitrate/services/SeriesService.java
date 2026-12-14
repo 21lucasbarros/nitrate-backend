@@ -40,7 +40,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -80,11 +79,11 @@ public class SeriesService {
         }
     }
 
-    private final Map<String, EmCache<List<SeriesSearchResultDTO>>> cacheListas = new ConcurrentHashMap<>();
-    private final Map<Long, EmCache<SeriesDetailsDTO>> cacheDetalhes = new ConcurrentHashMap<>();
-    private final Map<String, EmCache<SeasonDTO>> cacheTemporadas = new ConcurrentHashMap<>();
-    private final Map<Long, EmCache<WatchProvidersDTO>> cacheProvedores = new ConcurrentHashMap<>();
-    private final Map<Long, EmCache<MovieBackdropsDTO>> cacheCenas = new ConcurrentHashMap<>();
+    private final Map<String, EmCache<List<SeriesSearchResultDTO>>> cacheListas = CacheLimitado.novo(VALIDADE_LISTAS);
+    private final Map<Long, EmCache<SeriesDetailsDTO>> cacheDetalhes = CacheLimitado.novo(VALIDADE_DETALHES);
+    private final Map<String, EmCache<SeasonDTO>> cacheTemporadas = CacheLimitado.novo(VALIDADE_DETALHES);
+    private final Map<Long, EmCache<WatchProvidersDTO>> cacheProvedores = CacheLimitado.novo(VALIDADE_PROVEDORES);
+    private final Map<Long, EmCache<MovieBackdropsDTO>> cacheCenas = CacheLimitado.novo(VALIDADE_DETALHES);
 
     // sem @Transactional para não segurar uma conexão do banco enquanto espera o TMDB
     public List<SeriesSearchResultDTO> pesquisar(String termo) {
@@ -156,7 +155,7 @@ public class SeriesService {
         if (emCache != null && emCache.valido(VALIDADE_LISTAS)) return emCache.valor();
         List<TmdbTvSummaryDTO> resultados = buscar.get();
         List<SeriesSearchResultDTO> dtos = comIdsLocais(resultados.subList(0, Math.min(LISTA_MAX, resultados.size())), null);
-        CacheLimitado.guardar(cacheListas, chave, new EmCache<>(dtos, Instant.now()));
+        cacheListas.put(chave, new EmCache<>(dtos, Instant.now()));
         return dtos;
     }
 
@@ -314,7 +313,7 @@ public class SeriesService {
                 proximo == null ? null : new SeriesDetailsDTO.NextEpisode(proximo.getName(), proximo.getAirDate(),
                         proximo.getSeasonNumber(), proximo.getEpisodeNumber()),
                 elenco);
-        CacheLimitado.guardar(cacheDetalhes, serie.getTmdbId(), new EmCache<>(resultado, Instant.now()));
+        cacheDetalhes.put(serie.getTmdbId(), new EmCache<>(resultado, Instant.now()));
         return resultado;
     }
 
@@ -338,7 +337,7 @@ public class SeriesService {
                 .toList();
         SeasonDTO resultado = new SeasonDTO(numero, t.getName(), vazioParaNulo(t.getOverview()), t.getAirDate(),
                 t.getPosterPath(), episodios);
-        CacheLimitado.guardar(cacheTemporadas, chave, new EmCache<>(resultado, Instant.now()));
+        cacheTemporadas.put(chave, new EmCache<>(resultado, Instant.now()));
         return resultado;
     }
 
@@ -352,7 +351,7 @@ public class SeriesService {
         String principal = detalhes(id).backdropPath();
         List<String> caminhos = ProfileCoverService.ordenarCenas(tmdbClient.buscarImagensSerie(serie.getTmdbId()), principal);
         MovieBackdropsDTO resultado = new MovieBackdropsDTO(serie.getTmdbId(), serie.getName(), serie.getFirstAirYear(), caminhos);
-        CacheLimitado.guardar(cacheCenas, serie.getTmdbId(), new EmCache<>(resultado, Instant.now()));
+        cacheCenas.put(serie.getTmdbId(), new EmCache<>(resultado, Instant.now()));
         return resultado;
     }
 
@@ -370,7 +369,7 @@ public class SeriesService {
                         MovieService.provedores(MovieService.concat(brasil.getFree(), brasil.getAds())),
                         MovieService.provedores(brasil.getRent()),
                         MovieService.provedores(brasil.getBuy()));
-        CacheLimitado.guardar(cacheProvedores, serie.getTmdbId(), new EmCache<>(resultado, Instant.now()));
+        cacheProvedores.put(serie.getTmdbId(), new EmCache<>(resultado, Instant.now()));
         return resultado;
     }
 

@@ -59,7 +59,7 @@ public class FranchiseService implements ApplicationRunner {
 
     // a lista de filmes de uma saga muda pouco (um anúncio, uma data): uma consulta a cada poucas horas
     private static final Duration VALIDADE_COLECAO = Duration.ofHours(6);
-    private final Map<Long, ColecaoEmCache> cacheColecao = new ConcurrentHashMap<>();
+    private final Map<Long, ColecaoEmCache> cacheColecao = CacheLimitado.novo(VALIDADE_COLECAO);
 
     private record ColecaoEmCache(TmdbCollectionDetailDTO colecao, Instant em) {}
 
@@ -263,7 +263,7 @@ public class FranchiseService implements ApplicationRunner {
     private static final Duration VALIDADE_ELENCO = Duration.ofDays(1);
     // o protagonista de um filme de equipe pode ser o quinto dos créditos (o Hulk em Guerra Infinita)
     private static final int ELENCO_PRINCIPAL = 5;
-    private final Map<Long, ElencoEmCache> cacheElenco = new ConcurrentHashMap<>();
+    private final Map<Long, ElencoEmCache> cacheElenco = CacheLimitado.novo(VALIDADE_ELENCO);
 
     private record ElencoEmCache(List<Eras.Ator> elenco, Instant em) {}
 
@@ -302,7 +302,7 @@ public class FranchiseService implements ApplicationRunner {
             log.warn("Falha ao buscar o elenco do filme {}: {}", tmdbId, e.getMessage());
             return elenco;
         }
-        CacheLimitado.guardar(cacheElenco, tmdbId, new ElencoEmCache(List.copyOf(elenco), Instant.now()));
+        cacheElenco.put(tmdbId, new ElencoEmCache(List.copyOf(elenco), Instant.now()));
         return elenco;
     }
 
@@ -617,7 +617,7 @@ public class FranchiseService implements ApplicationRunner {
     }
 
     private record AvulsoEmCache(TmdbCollectionDetailDTO.Part filme, Instant em) {}
-    private final Map<Long, AvulsoEmCache> cacheAvulso = new ConcurrentHashMap<>();
+    private final Map<Long, AvulsoEmCache> cacheAvulso = CacheLimitado.novo(VALIDADE_COLECAO);
 
     // o filme avulso como se fosse da coleção: os mesmos campos que a página usa
     private TmdbCollectionDetailDTO.Part filmeAvulso(Long tmdbId) {
@@ -634,7 +634,7 @@ public class FranchiseService implements ApplicationRunner {
         filme.setBackdropPath(detalhe.getBackdropPath());
         filme.setVoteAverage(detalhe.getVoteAverage());
         filme.setVoteCount(detalhe.getVoteCount());
-        CacheLimitado.guardar(cacheAvulso, tmdbId, new AvulsoEmCache(filme, Instant.now()));
+        cacheAvulso.put(tmdbId, new AvulsoEmCache(filme, Instant.now()));
         return filme;
     }
 
@@ -686,7 +686,7 @@ public class FranchiseService implements ApplicationRunner {
         if (emCache != null && emCache.em().plus(VALIDADE_COLECAO).isAfter(Instant.now())) return emCache.colecao();
         TmdbCollectionDetailDTO colecao = tmdbClient.buscarColecao(id);
         if (colecao == null || colecao.getId() == null) throw new ResourceNotFoundException("Coleção não encontrada no TMDB. Id: " + id);
-        CacheLimitado.guardar(cacheColecao, id, new ColecaoEmCache(colecao, Instant.now()));
+        cacheColecao.put(id, new ColecaoEmCache(colecao, Instant.now()));
         return colecao;
     }
 
@@ -730,7 +730,7 @@ public class FranchiseService implements ApplicationRunner {
         series.putAll(achadas);
         List<SerieDaFranquia> ordenadas = new ArrayList<>(series.values());
         ordenadas.sort(Comparator.comparing(SerieDaFranquia::estreia, Comparator.nullsLast(Comparator.naturalOrder())));
-        CacheLimitado.guardar(cacheSeries, franquia.getId(), new SeriesEmCache(List.copyOf(ordenadas), Instant.now()));
+        cacheSeries.put(franquia.getId(), new SeriesEmCache(List.copyOf(ordenadas), Instant.now()));
         return ordenadas;
     }
 
@@ -741,7 +741,7 @@ public class FranchiseService implements ApplicationRunner {
     }
 
     private record SeriesEmCache(List<SerieDaFranquia> series, Instant em) {}
-    private final Map<Long, SeriesEmCache> cacheSeries = new ConcurrentHashMap<>();
+    private final Map<Long, SeriesEmCache> cacheSeries = CacheLimitado.novo(VALIDADE_COLECAO);
 
     // gêneros de TV do TMDB que são programas, e não séries: Talk, News, Reality e Documentary
     private static final Set<Integer> GENEROS_FORA_DAS_SERIES = Set.of(10767, 10763, 10764, 99);

@@ -19,7 +19,6 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -35,7 +34,7 @@ public class PosterService {
     @Autowired private SeriesRepository seriesRepository;
 
     // a mesma lista é pedida para mostrar os pôsteres e de novo para conferir o escolhido
-    private final Map<String, PosteresEmCache> cache = new ConcurrentHashMap<>();
+    private final Map<String, PosteresEmCache> cache = CacheLimitado.novo(VALIDADE);
 
     private record PosteresEmCache(PostersDTO posteres, Instant em) {}
 
@@ -68,7 +67,7 @@ public class PosterService {
             return emCache.posteres();
         }
         PostersDTO resultado = buscar.get();
-        CacheLimitado.guardar(cache, chave, new PosteresEmCache(resultado, Instant.now()));
+        cache.put(chave, new PosteresEmCache(resultado, Instant.now()));
         return resultado;
     }
 

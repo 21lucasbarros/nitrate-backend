@@ -21,7 +21,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 // atores e diretores vêm direto do TMDB; não guardamos pessoas no banco
 @Service
@@ -43,7 +42,9 @@ public class PersonService {
     // filmografias mudam pouco e são lidas pela página, pelas conquistas e pelo grafo: uma consulta
     // ao TMDB a cada poucas horas basta
     private static final Duration VALIDADE_FILMOGRAFIA = Duration.ofHours(6);
-    private final Map<Long, FilmografiaEmCache> cacheFilmografia = new ConcurrentHashMap<>();
+    // menos que os outros caches: mesmo enxuta, uma filmografia tem centenas de créditos
+    private static final int MAX_FILMOGRAFIAS = 2_000;
+    private final Map<Long, FilmografiaEmCache> cacheFilmografia = CacheLimitado.novo(VALIDADE_FILMOGRAFIA, MAX_FILMOGRAFIAS);
 
     private record FilmografiaEmCache(TmdbPersonDetailDTO pessoa, Instant em) {}
 
@@ -201,7 +202,7 @@ public class PersonService {
             return emCache.pessoa();
         }
         TmdbPersonDetailDTO pessoa = tmdbClient.buscarPessoaComFilmografia(personId);
-        if (pessoa != null) CacheLimitado.guardar(cacheFilmografia, personId, new FilmografiaEmCache(enxugar(pessoa), Instant.now()));
+        if (pessoa != null) cacheFilmografia.put(personId, new FilmografiaEmCache(enxugar(pessoa), Instant.now()));
         return pessoa;
     }
 
@@ -209,7 +210,7 @@ public class PersonService {
      * Deixa na pessoa só os créditos que a página, as conquistas e o grafo leem: direção, atuação
      * sem aparições como si mesmo e as séries da página, os mais conhecidos de cada. A resposta
      * crua do TMDB traz a equipe inteira e toda participação em série (milhares de créditos em
-     * quem trabalha muito), e 5.000 delas no cache esgotavam o heap.
+     * quem trabalha muito), e milhares delas no cache esgotavam o heap.
      */
     private TmdbPersonDetailDTO enxugar(TmdbPersonDetailDTO pessoa) {
         TmdbPersonDetailDTO.Credits filmes = pessoa.getMovieCredits();

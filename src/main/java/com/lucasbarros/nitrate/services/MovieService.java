@@ -37,7 +37,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class MovieService {
@@ -192,7 +191,7 @@ public class MovieService {
     // créditos mudam pouco: guardamos em memória por um dia para não consultar o TMDB a cada visita
     private static final Duration VALIDADE_CREDITOS = Duration.ofHours(24);
     private static final int MAX_ELENCO = 30;
-    private final Map<Long, CreditosEmCache> cacheCreditos = new ConcurrentHashMap<>();
+    private final Map<Long, CreditosEmCache> cacheCreditos = CacheLimitado.novo(VALIDADE_CREDITOS);
 
     private record CreditosEmCache(MovieCreditsDTO creditos, Instant em) {}
 
@@ -234,7 +233,7 @@ public class MovieService {
         String tagline = detalhe.getTagline() == null || detalhe.getTagline().isBlank() ? null : detalhe.getTagline();
         Integer duracao = detalhe.getRuntime() == null || detalhe.getRuntime() <= 0 ? null : detalhe.getRuntime();
         MovieCreditsDTO resultado = new MovieCreditsDTO(direcao, elenco, detalhe.getBackdropPath(), tagline, duracao);
-        CacheLimitado.guardar(cacheCreditos, filme.getTmdbId(), new CreditosEmCache(resultado, Instant.now()));
+        cacheCreditos.put(filme.getTmdbId(), new CreditosEmCache(resultado, Instant.now()));
         return resultado;
     }
 
@@ -269,7 +268,7 @@ public class MovieService {
     // disponibilidade muda (entra e sai de catálogo), mas não de hora em hora
     private static final Duration VALIDADE_PROVEDORES = Duration.ofHours(12);
     private static final String PAIS = "BR";
-    private final Map<Long, ProvedoresEmCache> cacheProvedores = new ConcurrentHashMap<>();
+    private final Map<Long, ProvedoresEmCache> cacheProvedores = CacheLimitado.novo(VALIDADE_PROVEDORES);
 
     private record ProvedoresEmCache(WatchProvidersDTO provedores, Instant em) {}
 
@@ -290,7 +289,7 @@ public class MovieService {
                         provedores(concat(brasil.getFree(), brasil.getAds())),
                         provedores(brasil.getRent()),
                         provedores(brasil.getBuy()));
-        CacheLimitado.guardar(cacheProvedores, filme.getTmdbId(), new ProvedoresEmCache(resultado, Instant.now()));
+        cacheProvedores.put(filme.getTmdbId(), new ProvedoresEmCache(resultado, Instant.now()));
         return resultado;
     }
 

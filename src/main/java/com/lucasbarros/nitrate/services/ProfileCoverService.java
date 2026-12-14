@@ -22,7 +22,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 /** O fundo do topo do perfil: uma cena de qualquer filme do TMDB, escolhida pela própria pessoa. */
@@ -37,7 +36,7 @@ public class ProfileCoverService {
     @Autowired private UserService userService;
 
     // a mesma lista é pedida para mostrar as cenas e de novo para conferir a escolhida
-    private final Map<Long, CenasEmCache> cache = new ConcurrentHashMap<>();
+    private final Map<Long, CenasEmCache> cache = CacheLimitado.novo(VALIDADE);
 
     private record CenasEmCache(MovieBackdropsDTO cenas, Instant em) {}
 
@@ -59,7 +58,7 @@ public class ProfileCoverService {
 
         String titulo = detalhe.getTitle() == null || detalhe.getTitle().isBlank() ? "Filme " + tmdbId : detalhe.getTitle();
         MovieBackdropsDTO resultado = new MovieBackdropsDTO(tmdbId, titulo, SeriesSearchResultDTO.ano(detalhe.getReleaseDate()), caminhos);
-        CacheLimitado.guardar(cache, tmdbId, new CenasEmCache(resultado, Instant.now()));
+        cache.put(tmdbId, new CenasEmCache(resultado, Instant.now()));
         return resultado;
     }
 

@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -46,11 +47,13 @@ public class TitulosAlternativos {
 
     // quantos títulos de uma vez o preenchimento do catálogo lê do banco
     private static final int LOTE = 200;
+    // os títulos quase não mudam; vencer só tira da memória quem não é pedido, e a volta vem do banco
+    private static final Duration VALIDADE = Duration.ofDays(1);
 
     @Autowired private TmdbClient tmdbClient;
     @Autowired private NamedParameterJdbcTemplate jdbc;
 
-    private final Map<String, List<String>> cache = new ConcurrentHashMap<>();
+    private final Map<String, List<String>> cache = CacheLimitado.novo(VALIDADE);
 
     /** os títulos que já conhecemos (memória ou banco), sem ir ao TMDB; quem não está no mapa ainda não foi pedido */
     public Map<Long, List<String>> conhecidos(Tipo tipo, Collection<Long> tmdbIds) {
@@ -77,7 +80,7 @@ public class TitulosAlternativos {
         }
         doBanco.forEach((id, lista) -> {
             List<String> limpos = limpar(lista);
-            CacheLimitado.guardar(cache, chave(tipo, id), limpos);
+            cache.put(chave(tipo, id), limpos);
             titulos.put(id, limpos);
         });
 
@@ -87,7 +90,7 @@ public class TitulosAlternativos {
         try {
             for (Long id : jdbc.queryForList("select tmdb_id from tb_titulo_alternativo_ausente where tipo = :tipo and tmdb_id in (:ids)",
                     new MapSqlParameterSource("tipo", tipo.name()).addValue("ids", faltam), Long.class)) {
-                CacheLimitado.guardar(cache, chave(tipo, id), List.of());
+                cache.put(chave(tipo, id), List.of());
                 titulos.put(id, List.of());
             }
         } catch (Exception e) {
@@ -171,7 +174,7 @@ public class TitulosAlternativos {
             List<String> titulos = limpar(resposta.todos());
             if (titulos.isEmpty()) return marcarAusente(tipo, id);
             guardar(tipo, id, titulos);
-            CacheLimitado.guardar(cache, chave(tipo, id), titulos);
+            cache.put(chave(tipo, id), titulos);
             return titulos;
         } catch (HttpClientErrorException.NotFound e) {
             log.info("{} {} não existe no TMDB: os títulos em outras línguas não são mais pedidos", tipo, id);
@@ -187,10 +190,10 @@ public class TitulosAlternativos {
             jdbc.update("insert into tb_titulo_alternativo_ausente (tipo, tmdb_id) values (:tipo, :id) on conflict do nothing",
                     new MapSqlParameterSource("tipo", tipo.name()).addValue("id", id));
         } catch (Exception e) {
-            // sem gravar, vale até a API reiniciar (fica em memória)
+            // sem gravar, vale só em memória: até vencer no cache ou a API reiniciar
             log.warn("Não foi possível marcar {} {} como ausente no TMDB: {}", tipo, id, e.getMessage());
         }
-        CacheLimitado.guardar(cache, chave(tipo, id), List.of());
+        cache.put(chave(tipo, id), List.of());
         return List.of();
     }
 
