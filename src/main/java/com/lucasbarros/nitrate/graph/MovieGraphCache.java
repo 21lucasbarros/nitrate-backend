@@ -22,11 +22,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Stream;
 
 /**
  * Mantém o grafo em memória. Montar o grafo exige carregar o acervo inteiro (com elenco e
- * gêneros), alguns MB vindos do banco, então isso acontece uma vez e só se repete quando
- * o grafo fica velho demais ou numa importação em lote pelo admin (invalidar()).
+ * gêneros), então isso acontece uma vez e só se repete quando o grafo fica velho demais ou
+ * numa importação em lote pelo admin (invalidar()). É o maior bloco do heap: em dez/2026,
+ * ~235 mil filmes e 1,6 milhão de membros de elenco, ~360 MB. Ao remontar, o grafo antigo
+ * segue atendendo, então por um tempo os dois ficam na memória.
  *
  * Filme importado ao abrir a página não invalida: ele entra no grafo na próxima montagem.
  * Remontar a cada filme novo estourava a cota de transferência do banco.
@@ -89,39 +92,47 @@ public class MovieGraphCache {
         Map<Long, Genre> generos = new HashMap<>();
         Map<Long, Actor> atores = new HashMap<>();
 
-        for (Object[] linha : movieRepository.findResumosParaGrafo()) {
-            Movie filme = new Movie();
-            filme.setId((Long) linha[0]);
-            filme.setTitle((String) linha[1]);
-            filme.setReleaseYear((Integer) linha[2]);
-            filme.setRating((Double) linha[3]);
-            filme.setTmdbId((Long) linha[4]);
-            filme.setSlug((String) linha[5]);
-            filme.setPosterPath((String) linha[6]);
-            filme.setReleaseDate((LocalDate) linha[7]);
-            if (linha[8] != null) {
-                filme.setDirector(diretores.computeIfAbsent((Long) linha[8], id -> comId(new Director((String) linha[9]), id)));
-            }
-            if (linha[10] != null) {
-                filme.setFranchise(franquias.computeIfAbsent((Long) linha[10], id -> comId(new Franchise((String) linha[11]), id)));
-            }
-            porId.put(filme.getId(), filme);
+        try (Stream<Object[]> linhas = movieRepository.streamResumosParaGrafo()) {
+            linhas.forEach(linha -> porId.put((Long) linha[0], resumo(linha, diretores, franquias)));
         }
 
-        for (Object[] linha : movieRepository.findGenerosParaGrafo()) {
-            Movie filme = porId.get((Long) linha[0]);
-            if (filme == null) continue; // importado entre uma consulta e outra
-            filme.getGenres().add(generos.computeIfAbsent((Long) linha[1], id -> comId(new Genre((String) linha[2]), id)));
+        try (Stream<Object[]> linhas = movieRepository.streamGenerosParaGrafo()) {
+            linhas.forEach(linha -> {
+                Movie filme = porId.get((Long) linha[0]);
+                if (filme == null) return; // importado entre uma consulta e outra
+                filme.getGenres().add(generos.computeIfAbsent((Long) linha[1], id -> comId(new Genre((String) linha[2]), id)));
+            });
         }
 
-        for (Object[] linha : movieRepository.findElencoParaGrafo()) {
-            Movie filme = porId.get((Long) linha[0]);
-            if (filme == null) continue;
-            Actor ator = atores.computeIfAbsent((Long) linha[1], id -> comId(new Actor((String) linha[2]), id));
-            filme.getCast().add(new MovieCast(filme, ator, (RoleType) linha[3]));
+        try (Stream<Object[]> linhas = movieRepository.streamElencoParaGrafo()) {
+            linhas.forEach(linha -> {
+                Movie filme = porId.get((Long) linha[0]);
+                if (filme == null) return;
+                Actor ator = atores.computeIfAbsent((Long) linha[1], id -> comId(new Actor((String) linha[2]), id));
+                filme.getCast().add(new MovieCast(filme, ator, (RoleType) linha[3]));
+            });
         }
 
         return new ArrayList<>(porId.values());
+    }
+
+    private static Movie resumo(Object[] linha, Map<Long, Director> diretores, Map<Long, Franchise> franquias) {
+        Movie filme = new Movie();
+        filme.setId((Long) linha[0]);
+        filme.setTitle((String) linha[1]);
+        filme.setReleaseYear((Integer) linha[2]);
+        filme.setRating((Double) linha[3]);
+        filme.setTmdbId((Long) linha[4]);
+        filme.setSlug((String) linha[5]);
+        filme.setPosterPath((String) linha[6]);
+        filme.setReleaseDate((LocalDate) linha[7]);
+        if (linha[8] != null) {
+            filme.setDirector(diretores.computeIfAbsent((Long) linha[8], id -> comId(new Director((String) linha[9]), id)));
+        }
+        if (linha[10] != null) {
+            filme.setFranchise(franquias.computeIfAbsent((Long) linha[10], id -> comId(new Franchise((String) linha[11]), id)));
+        }
+        return filme;
     }
 
     private static Director comId(Director diretor, Long id) { diretor.setId(id); return diretor; }

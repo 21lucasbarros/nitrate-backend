@@ -1,9 +1,12 @@
 package com.lucasbarros.nitrate.repositories;
 
 import com.lucasbarros.nitrate.entities.Movie;
+import jakarta.persistence.QueryHint;
+import org.hibernate.jpa.HibernateHints;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,6 +14,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 public interface MovieRepository extends JpaRepository<Movie, Long> {
 
@@ -65,16 +69,24 @@ public interface MovieRepository extends JpaRepository<Movie, Long> {
 
     // o grafo carrega o acervo em três consultas só com as colunas que usa: buscar as entidades
     // com join fetch repetia a linha inteira do filme (com o overview) a cada gênero e a cada
-    // membro do elenco, dezenas de MB por montagem
+    // membro do elenco, dezenas de MB por montagem.
+    // Em Stream, lidas do banco aos poucos (FETCH_GRAFO linhas por vez): numa List o resultado
+    // inteiro ficava na memória antes de virar grafo (o elenco, 1,6 milhão de linhas, ocupava
+    // ~290 MB além do grafo em uso) e estourava o heap. Precisam de transação aberta e de fechar.
+    String FETCH_GRAFO = "5000";
+
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = FETCH_GRAFO))
     @Query("select m.id, m.title, m.releaseYear, m.rating, m.tmdbId, m.slug, m.posterPath, m.releaseDate, " +
             "d.id, d.name, f.id, f.name from Movie m left join m.director d left join m.franchise f")
-    List<Object[]> findResumosParaGrafo();
+    Stream<Object[]> streamResumosParaGrafo();
 
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = FETCH_GRAFO))
     @Query("select m.id, g.id, g.name from Movie m join m.genres g")
-    List<Object[]> findGenerosParaGrafo();
+    Stream<Object[]> streamGenerosParaGrafo();
 
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = FETCH_GRAFO))
     @Query("select c.movie.id, a.id, a.name, c.role from MovieCast c join c.actor a")
-    List<Object[]> findElencoParaGrafo();
+    Stream<Object[]> streamElencoParaGrafo();
 
     @Modifying
     @Transactional
