@@ -1,5 +1,7 @@
 package com.lucasbarros.nitrate.services;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.RecommendationRequestDTO;
 import com.lucasbarros.nitrate.dto.RecommendationResultDTO;
@@ -20,11 +22,20 @@ import com.lucasbarros.nitrate.recommender.RecommendationExplainer.NivelSinal;
 import com.lucasbarros.nitrate.recommender.RecommendationResult;
 import com.lucasbarros.nitrate.recommender.SeedSelector;
 import com.lucasbarros.nitrate.recommender.UserPreferences;
+import com.lucasbarros.nitrate.recommender.hybrid.CandidateSource;
+import com.lucasbarros.nitrate.recommender.hybrid.HybridRecommendationEngine;
+import com.lucasbarros.nitrate.recommender.hybrid.MovieFeatures;
+import com.lucasbarros.nitrate.recommender.hybrid.PostgresCandidateSource;
+import com.lucasbarros.nitrate.recommender.hybrid.UserHistoryInput;
+import com.lucasbarros.nitrate.recommender.hybrid.UserHistoryInput.FavoritePersonSignal;
+import com.lucasbarros.nitrate.recommender.hybrid.UserHistoryInput.ReviewSignal;
 import com.lucasbarros.nitrate.repositories.DismissedRecommendationRepository;
+import com.lucasbarros.nitrate.repositories.FavoriteFilmRepository;
 import com.lucasbarros.nitrate.repositories.FavoritePersonRepository;
 import com.lucasbarros.nitrate.repositories.MovieRepository;
 import com.lucasbarros.nitrate.repositories.TasteProfileRepository;
 import com.lucasbarros.nitrate.repositories.ReviewRepository;
+import com.lucasbarros.nitrate.repositories.WatchlistRepository;
 import com.lucasbarros.nitrate.services.exceptions.ResourceNotFoundException;
 import com.lucasbarros.nitrate.taste.TasteMatcher;
 import com.lucasbarros.nitrate.taste.TasteMatcher.Preferencias;
@@ -105,10 +116,19 @@ public class RecommendationService {
 
     private record RecomendacoesEmCache(List<RecommendationResultDTO> resultado, Instant em) {}
 
-    private final Map<Long, RecomendacoesEmCache> cache = new ConcurrentHashMap<>();
+    // Cache Caffeine com single-flight por userId (cache.get(id, loader)) para eliminar cache stampede sob concorrência
+    private final Cache<Long, RecomendacoesEmCache> cache = Caffeine.newBuilder()
+            .maximumSize(5_000)
+            .expireAfterWrite(VALIDADE_CACHE)
+            .build();
+
+    private volatile HybridRecommendationEngine hybridEngine;
 
     @Autowired
     private MovieGraphCache graphCache;
+
+    @Autowired
+    private PostgresCandidateSource postgresCandidateSource;
 
     @Autowired
     private ReviewRepository reviewRepository;
@@ -117,7 +137,13 @@ public class RecommendationService {
     private MovieRepository movieRepository;
 
     @Autowired
+    private FavoriteFilmRepository favoriteFilmRepository;
+
+    @Autowired
     private FavoritePersonRepository favoritePersonRepository;
+
+    @Autowired
+    private WatchlistRepository watchlistRepository;
 
     @Autowired
     private TasteProfileRepository tasteProfileRepository;
@@ -129,30 +155,82 @@ public class RecommendationService {
     private TasteMatcher tasteMatcher;
 
     /**
-     * Recomendações a partir do diário: os últimos filmes que a pessoa curtiu ou avaliou bem
-     * são as sementes do grafo. Se não houver nenhum, usa os últimos registrados sem nota. Tudo
-     * que ela já registrou (inclusive o histórico antigo) e o que ainda não estreou ficam de fora.
+     * Recomendações personalizadas pelo motor híbrido multi-estágio (PostgreSQL indexado + Caffeine),
+     * sem carregar o catálogo inteiro na RAM. Considera todo o histórico, calibração pessoal de notas,
+     * Top 5 favoritos, reassistidos, watchlist, afinidades positivas/negativas, franquias e comunidade.
      */
     public List<RecommendationResultDTO> recomendarParaUsuario(User user) {
-        // a home pede isso em toda visita: guardamos o resultado por alguns minutos,
-        // e qualquer mudança no diário da pessoa descarta o que estava guardado
-        RecomendacoesEmCache emCache = cache.get(user.getId());
-        if (emCache != null && emCache.em().plus(VALIDADE_CACHE).isAfter(Instant.now())) {
-            return emCache.resultado();
+        RecomendacoesEmCache emCache = cache.get(user.getId(), id -> {
+            List<RecommendationResultDTO> resultado = calcularHibrido(
+                    lerEntradaHibrida(user), postgresCandidateSource, TOP_N_USUARIO, null).stream()
+                    .map(RecommendationResultDTO::new)
+                    .toList();
+            return new RecomendacoesEmCache(resultado, Instant.now());
+        });
+        return emCache == null ? List.of() : emCache.resultado();
+    }
+
+    /** Executa o motor híbrido completo (Estágios 0 -> 1 -> 2 -> 3 -> Explainer) sobre qualquer CandidateSource. */
+    public List<RecommendationResult> calcularHibrido(UserHistoryInput input,
+                                                      CandidateSource source,
+                                                      int limit,
+                                                      Long ignoreUserId) {
+        HybridRecommendationEngine engine = hybridEngine;
+        if (engine == null) {
+            engine = new HybridRecommendationEngine(tasteMatcher);
+            hybridEngine = engine;
         }
-        List<RecommendationResultDTO> resultado = calcular(lerEntrada(user), Ajustes.PADRAO, graphCache.obter()).stream()
-                .map(RecommendationResultDTO::new)
+        return engine.recommend(input, source, limit, ignoreUserId);
+    }
+
+    /** Lê todos os sinais do usuário no banco para o motor híbrido (sem texto de reviews). */
+    public UserHistoryInput lerEntradaHibrida(User user) {
+        List<ReviewSignal> reviews = new ArrayList<>();
+        for (Object[] linha : reviewRepository.findRegistrosHibridosParaRecomendacao(user)) {
+            reviews.add(new ReviewSignal(
+                    (Long) linha[0],
+                    (Double) linha[1],
+                    Boolean.TRUE.equals(linha[2]),
+                    Boolean.TRUE.equals(linha[3]),
+                    (LocalDate) linha[4],
+                    (Instant) linha[5]
+            ));
+        }
+        List<Long> favoriteFilmIds = favoriteFilmRepository.findMovieIdsByUser(user);
+        List<FavoritePersonSignal> favoritePeople = favoritePersonRepository.findSinaisParaRecomendacao(user).stream()
+                .map(l -> new FavoritePersonSignal(
+                        l[0] == FavoritePerson.Kind.ACTOR,
+                        (Long) l[1],
+                        (String) l[2],
+                        (Integer) l[3]
+                ))
                 .toList();
-        Instant agora = Instant.now();
-        // quem não voltou deixa o resultado vencido para trás: limpa aqui para o mapa não crescer para sempre
-        cache.values().removeIf(c -> c.em().plus(VALIDADE_CACHE).isBefore(agora));
-        cache.put(user.getId(), new RecomendacoesEmCache(resultado, agora));
-        return resultado;
+        List<Long> watchlistIds = watchlistRepository.findIdsParaDescoberta(user).stream()
+                .map(l -> (Long) l[0])
+                .toList();
+        List<Long> dismissedIds = dismissedRepository.findMovieIdsByUser(user);
+        TasteProfile gosto = tasteProfileRepository.findById(user.getId()).orElse(null);
+
+        return new UserHistoryInput(
+                user.getId(),
+                reviews,
+                favoriteFilmIds,
+                favoritePeople,
+                watchlistIds,
+                dismissedIds,
+                gosto == null ? List.of() : new ArrayList<>(gosto.getSeedMovieIds()),
+                gosto == null ? null : Preferencias.de(gosto.getGenres(), gosto.getAnswers())
+        );
     }
 
     /** o diário ou os favoritos da pessoa mudaram: a próxima visita recalcula as recomendações */
     public void invalidar(Long userId) {
-        cache.remove(userId);
+        cache.invalidate(userId);
+    }
+
+    /** descarta o cache de todos os usuários (ex.: após recalcular similaridades em lote) */
+    public void invalidarTodos() {
+        cache.invalidateAll();
     }
 
     /** "não tenho interesse": o filme some das recomendações e pesa contra os parecidos com ele */
@@ -439,29 +517,44 @@ public class RecommendationService {
     }
 
     public List<RecommendationResultDTO> recomendar(RecommendationRequestDTO request) {
-        // listas enormes fariam o motor percorrer o grafo a partir de cada item
         if (tamanho(request.getLikedMovieIds()) > PREFERENCIAS_MAX || tamanho(request.getFavoriteDirectors()) > PREFERENCIAS_MAX
                 || tamanho(request.getFavoriteActors()) > PREFERENCIAS_MAX) {
             throw new ValidacaoException("Envie no máximo " + PREFERENCIAS_MAX + " itens em cada lista");
         }
-        // o grafo vem do cache; os filmes curtidos precisam ser as mesmas instâncias que estão nele
-        MovieGraph grafo = graphCache.obter();
-
-        UserPreferences preferencias = montarPreferencias(request, grafo);
-
-        RecommendationEngine engine = new RecommendationEngine(grafo);
-        List<RecommendationResult> resultados = engine.recommend(preferencias, TOP_N_PADRAO);
-        Map<Long, NivelSinal> sinais = new HashMap<>();
-        for (Long id : request.getLikedMovieIds()) {
-            sinais.put(id, NivelSinal.AVALIOU_BEM);
+        List<Long> likedIds = request.getLikedMovieIds() == null ? List.of() : request.getLikedMovieIds();
+        Map<Long, MovieFeatures> loaded = likedIds.isEmpty()
+                ? Map.of()
+                : postgresCandidateSource.loadMovieFeatures(likedIds);
+        for (Long id : likedIds) {
+            if (!loaded.containsKey(id)) {
+                throw new ResourceNotFoundException("Filme não encontrado. Id: " + id);
+            }
         }
-        resultados = explainer.explicar(resultados, new Contexto(sinais, PersonAffinityProfile.VAZIO, Map.of()));
 
-        List<RecommendationResultDTO> dtos = new ArrayList<>();
-        for (RecommendationResult resultado : resultados) {
-            dtos.add(new RecommendationResultDTO(resultado));
+        LocalDate hoje = LocalDate.now();
+        Instant agora = Instant.now();
+        List<ReviewSignal> reviews = likedIds.stream()
+                .map(id -> new ReviewSignal(id, 4.5, true, false, hoje, agora))
+                .toList();
+        List<FavoritePersonSignal> pessoas = new ArrayList<>();
+        int pos = 1;
+        if (request.getFavoriteDirectors() != null) {
+            for (String d : request.getFavoriteDirectors()) {
+                if (d != null && !d.isBlank()) pessoas.add(new FavoritePersonSignal(false, null, d.trim(), pos++));
+            }
         }
-        return dtos;
+        pos = 1;
+        if (request.getFavoriteActors() != null) {
+            for (String a : request.getFavoriteActors()) {
+                if (a != null && !a.isBlank()) pessoas.add(new FavoritePersonSignal(true, null, a.trim(), pos++));
+            }
+        }
+
+        UserHistoryInput input = new UserHistoryInput(null, reviews, List.of(), pessoas,
+                List.of(), List.of(), List.of(), null);
+        return calcularHibrido(input, postgresCandidateSource, TOP_N_PADRAO, null).stream()
+                .map(RecommendationResultDTO::new)
+                .toList();
     }
 
     private static int tamanho(List<?> lista) {

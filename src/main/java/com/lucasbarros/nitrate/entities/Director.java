@@ -19,6 +19,9 @@ public class Director implements Serializable {
     @Column(nullable = false, unique = true)
     private String name;
 
+    @Column(name = "tmdb_id")
+    private Long tmdbId;
+
     public Director() {
     }
 
@@ -40,6 +43,14 @@ public class Director implements Serializable {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public Long getTmdbId() {
+        return tmdbId;
+    }
+
+    public void setTmdbId(Long tmdbId) {
+        this.tmdbId = tmdbId;
     }
 
     @Override

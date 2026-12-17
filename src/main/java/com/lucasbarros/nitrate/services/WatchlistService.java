@@ -22,6 +22,7 @@ public class WatchlistService {
     @Autowired private WatchlistRepository watchlistRepository;
     @Autowired private MovieRepository movieRepository;
     @Autowired private ReviewRepository reviewRepository;
+    @Autowired(required = false) private RecommendationService recommendationService;
 
     // idempotente: adicionar um filme que já está na lista só devolve o item existente
     @Transactional
@@ -30,6 +31,7 @@ public class WatchlistService {
         Movie filme = buscarFilme(movieId);
         WatchlistItem item = watchlistRepository.findByUserAndMovie(user, filme)
                 .orElseGet(() -> watchlistRepository.save(new WatchlistItem(user, filme)));
+        if (recommendationService != null) recommendationService.invalidar(user.getId());
         return new WatchlistItemDTO(item);
     }
 
@@ -55,6 +57,7 @@ public class WatchlistService {
     public void remover(User user, Long movieId) {
         Movie filme = buscarFilme(movieId);
         watchlistRepository.findByUserAndMovie(user, filme).ifPresent(watchlistRepository::delete);
+        if (recommendationService != null) recommendationService.invalidar(user.getId());
     }
 
     private Movie buscarFilme(Long movieId) {

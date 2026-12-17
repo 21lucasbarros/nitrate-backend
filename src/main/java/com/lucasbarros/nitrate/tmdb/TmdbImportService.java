@@ -14,8 +14,11 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.Hashtable;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class TmdbImportService {
@@ -26,15 +29,21 @@ public class TmdbImportService {
     @Autowired private ActorRepository actorRepository;
     @Autowired private GenreRepository genreRepository;
     @Autowired private FranchiseRepository franchiseRepository;
+    @Autowired private KeywordRepository keywordRepository;
     @Autowired private MovieSlugService movieSlugService;
     @Autowired private FranchiseService franchiseService;
 
     private Map<String, Director> diretoresCache = new Hashtable<>();
-    private Map<String, Actor> atoresCache = new HashMap<>();
-    private Map<String, Genre> generosCache = new HashMap<>();
-    private Map<Long, Franchise> franquiasCache = new HashMap<>();
+    private Map<String, Actor> atoresCache = new ConcurrentHashMap<>();
+    private Map<String, Genre> generosCache = new ConcurrentHashMap<>();
+    private Map<Long, Franchise> franquiasCache = new ConcurrentHashMap<>();
+    private Map<Long, Keyword> keywordsCache = new ConcurrentHashMap<>();
 
     private static final int MAX_ATORES_POR_FILME = 8;
+    private static final int MAX_KEYWORDS_POR_FILME = 15;
+    private static final Set<String> KEYWORDS_RUIDO = Set.of(
+            "aftercreditsstinger", "duringcreditsstinger", "3d", "imax", "remake", "sequel"
+    );
 
     @Transactional
     public int importarFilmesPopulares(int paginas) {
@@ -79,6 +88,12 @@ public class TmdbImportService {
         filme.setOverview(detalhe.getOverview());
         filme.setPosterPath(detalhe.getPosterPath());
         filme.setRating(detalhe.getVoteAverage());
+        filme.setVoteCount(detalhe.getVoteCount());
+        filme.setPopularity(detalhe.getPopularity());
+        filme.setOriginalLanguage(detalhe.getOriginalLanguage());
+        filme.setRuntime(detalhe.getRuntime() != null && detalhe.getRuntime() > 0 ? detalhe.getRuntime() : null);
+        filme.setQualityPrior(Movie.calcularQualityPrior(detalhe.getVoteAverage(), detalhe.getVoteCount()));
+        filme.setSimDirty(true);
         filme.setReleaseYear(extrairAno(detalhe.getReleaseDate()));
         filme.setReleaseDate(extrairData(detalhe.getReleaseDate()));
         filme.setDirector(diretor);
@@ -88,6 +103,7 @@ public class TmdbImportService {
         for (TmdbGenreDTO generoTmdb : detalhe.getGenres()) {
             filme.getGenres().add(obterOuCriarGenero(generoTmdb.getName()));
         }
+        adicionarKeywords(filme, detalhe);
 
         filme = movieRepository.save(filme);
         adicionarElenco(filme, detalhe);
@@ -99,7 +115,7 @@ public class TmdbImportService {
 
         for (TmdbCrewMemberDTO membroDaEquipe : detalhe.getCredits().getCrew()) {
             if ("Director".equals(membroDaEquipe.getJob())) {
-                return obterOuCriarDiretor(membroDaEquipe.getName());
+                return obterOuCriarDiretor(membroDaEquipe.getName(), membroDaEquipe.getId());
             }
         }
         return null;
@@ -141,7 +157,7 @@ public class TmdbImportService {
             TmdbCastMemberDTO membro = detalhe.getCredits().getCast().get(i);
             RoleType papel = definirPapel(membro.getOrder());
 
-            Actor ator = obterOuCriarAtor(membro.getName());
+            Actor ator = obterOuCriarAtor(membro.getName(), membro.getId());
             filme.getCast().add(new MovieCast(filme, ator, papel));
         }
     }
@@ -153,16 +169,126 @@ public class TmdbImportService {
         return RoleType.CAMEO;
     }
 
-    private Director obterOuCriarDiretor(String nome) {
-        if (diretoresCache.containsKey(nome)) return diretoresCache.get(nome);
-        Director d = directorRepository.findByName(nome).orElseGet(() -> directorRepository.save(new Director(nome)));
+    @Transactional
+    public boolean enriquecerMetadadosPorId(Long movieId, TmdbMovieDetailDTO detalhe) {
+        if (movieId == null || detalhe == null) return false;
+        Movie filme = movieRepository.findById(movieId).orElse(null);
+        if (filme == null) return false;
+        enriquecerMetadados(filme, detalhe);
+        return true;
+    }
+
+    public void enriquecerMetadados(Movie filme, TmdbMovieDetailDTO detalhe) {
+        if (detalhe == null) return;
+        filme.setRating(detalhe.getVoteAverage());
+        filme.setVoteCount(detalhe.getVoteCount());
+        filme.setPopularity(detalhe.getPopularity());
+        if (detalhe.getOriginalLanguage() != null && !detalhe.getOriginalLanguage().isBlank()) {
+            filme.setOriginalLanguage(detalhe.getOriginalLanguage());
+        }
+        if (detalhe.getRuntime() != null && detalhe.getRuntime() > 0) {
+            filme.setRuntime(detalhe.getRuntime());
+        }
+        filme.setQualityPrior(Movie.calcularQualityPrior(detalhe.getVoteAverage(), detalhe.getVoteCount()));
+        filme.setSimDirty(true);
+
+        if (detalhe.getCredits() != null) {
+            if (filme.getDirector() != null && filme.getDirector().getTmdbId() == null) {
+                for (TmdbCrewMemberDTO membro : detalhe.getCredits().getCrew()) {
+                    if ("Director".equals(membro.getJob()) && membro.getId() != null
+                            && filme.getDirector().getName().equalsIgnoreCase(membro.getName())) {
+                        filme.getDirector().setTmdbId(membro.getId());
+                        directorRepository.save(filme.getDirector());
+                        break;
+                    }
+                }
+            }
+            Map<String, Long> tmdbIdPorAtor = new HashMap<>();
+            for (TmdbCastMemberDTO c : detalhe.getCredits().getCast()) {
+                if (c.getName() != null && c.getId() != null) {
+                    tmdbIdPorAtor.putIfAbsent(c.getName().toLowerCase(Locale.ROOT), c.getId());
+                }
+            }
+            for (MovieCast mc : filme.getCast()) {
+                if (mc.getActor() != null && mc.getActor().getTmdbId() == null && mc.getActor().getName() != null) {
+                    Long tid = tmdbIdPorAtor.get(mc.getActor().getName().toLowerCase(Locale.ROOT));
+                    if (tid != null) {
+                        mc.getActor().setTmdbId(tid);
+                        actorRepository.save(mc.getActor());
+                    }
+                }
+            }
+        }
+        adicionarKeywords(filme, detalhe);
+        movieRepository.save(filme);
+    }
+
+    private void adicionarKeywords(Movie filme, TmdbMovieDetailDTO detalhe) {
+        if (detalhe.getKeywords() == null || detalhe.getKeywords().getKeywords() == null) return;
+        int adicionadas = 0;
+        for (TmdbKeywordDTO kw : detalhe.getKeywords().getKeywords()) {
+            if (adicionadas >= MAX_KEYWORDS_POR_FILME) break;
+            if (kw.getId() == null || kw.getName() == null || kw.getName().isBlank()) continue;
+            String nome = kw.getName().trim();
+            if (nome.length() > 120) nome = nome.substring(0, 120);
+            if (KEYWORDS_RUIDO.contains(nome.toLowerCase(Locale.ROOT))) continue;
+            filme.getKeywords().add(obterOuCriarKeyword(kw.getId(), nome));
+            adicionadas++;
+        }
+    }
+
+    private Keyword obterOuCriarKeyword(Long tmdbId, String nome) {
+        Keyword cached = keywordsCache.get(tmdbId);
+        if (cached != null) return cached;
+        Keyword kw = keywordRepository.findByTmdbId(tmdbId).orElseGet(() -> {
+            keywordRepository.inserirSeAusente(tmdbId, nome);
+            return keywordRepository.findByTmdbId(tmdbId)
+                    .orElseGet(() -> keywordRepository.save(new Keyword(tmdbId, nome)));
+        });
+        keywordsCache.put(tmdbId, kw);
+        return kw;
+    }
+
+    private Director obterOuCriarDiretor(String nome, Long tmdbId) {
+        Director cached = diretoresCache.get(nome);
+        if (cached != null) {
+            if (cached.getTmdbId() == null && tmdbId != null) {
+                cached.setTmdbId(tmdbId);
+                directorRepository.save(cached);
+            }
+            return cached;
+        }
+        Director d = directorRepository.findByName(nome).orElseGet(() -> {
+            Director novo = new Director(nome);
+            novo.setTmdbId(tmdbId);
+            return directorRepository.save(novo);
+        });
+        if (d.getTmdbId() == null && tmdbId != null) {
+            d.setTmdbId(tmdbId);
+            d = directorRepository.save(d);
+        }
         diretoresCache.put(nome, d);
         return d;
     }
 
-    private Actor obterOuCriarAtor(String nome) {
-        if (atoresCache.containsKey(nome)) return atoresCache.get(nome);
-        Actor a = actorRepository.findByName(nome).orElseGet(() -> actorRepository.save(new Actor(nome)));
+    private Actor obterOuCriarAtor(String nome, Long tmdbId) {
+        Actor cached = atoresCache.get(nome);
+        if (cached != null) {
+            if (cached.getTmdbId() == null && tmdbId != null) {
+                cached.setTmdbId(tmdbId);
+                actorRepository.save(cached);
+            }
+            return cached;
+        }
+        Actor a = actorRepository.findByName(nome).orElseGet(() -> {
+            Actor novo = new Actor(nome);
+            novo.setTmdbId(tmdbId);
+            return actorRepository.save(novo);
+        });
+        if (a.getTmdbId() == null && tmdbId != null) {
+            a.setTmdbId(tmdbId);
+            a = actorRepository.save(a);
+        }
         atoresCache.put(nome, a);
         return a;
     }

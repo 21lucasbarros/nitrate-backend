@@ -87,6 +87,11 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     @Query("select r.movie.id, r.rating, r.liked, r.watchedOn, r.createdAt from Review r where r.user = :user")
     List<Object[]> findRegistrosParaRecomendacao(@Param("user") User user);
 
+    // versão completa para o motor híbrido (inclui rewatch).
+    // Linhas: [Long movieId, Double rating, Boolean liked, Boolean rewatch, LocalDate watchedOn, Instant createdAt]
+    @Query("select r.movie.id, r.rating, r.liked, r.rewatch, r.watchedOn, r.createdAt from Review r where r.user = :user")
+    List<Object[]> findRegistrosHibridosParaRecomendacao(@Param("user") User user);
+
     // o mesmo para todo mundo, na medição da recomendação. Linhas: [Long userId, + as colunas acima]
     @Query("select r.user.id, r.movie.id, r.rating, r.liked, r.watchedOn, r.createdAt from Review r")
     List<Object[]> findTodosRegistrosParaRecomendacao();

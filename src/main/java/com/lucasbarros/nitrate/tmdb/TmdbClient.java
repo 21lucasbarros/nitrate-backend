@@ -178,7 +178,7 @@ public class TmdbClient {
                             .path("/movie/{id}")
                             .queryParam("api_key", properties.getApiKey())
                             .queryParam("language", lingua)
-                            .queryParam("append_to_response", "credits")
+                            .queryParam("append_to_response", "credits,keywords")
                             .build(tmdbId))
                     .retrieve()
                     .body(TmdbMovieDetailDTO.class),

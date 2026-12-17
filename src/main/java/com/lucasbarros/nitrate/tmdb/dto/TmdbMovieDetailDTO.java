@@ -31,6 +31,8 @@ public class TmdbMovieDetailDTO {
     @JsonProperty("vote_count")
     private Integer voteCount;
 
+    private Double popularity;
+
     @JsonProperty("poster_path")
     private String posterPath;
 
@@ -47,6 +49,8 @@ public class TmdbMovieDetailDTO {
     private TmdbCollectionDTO belongsToCollection;
 
     private TmdbCreditsDTO credits;
+
+    private TmdbKeywordsResponseDTO keywords;
 
     private TmdbMovieImagesDTO images; // só com append_to_response=images
 
@@ -66,6 +70,10 @@ public class TmdbMovieDetailDTO {
 
     public int getVoteCount() { return voteCount == null ? 0 : voteCount; }
     public void setVoteAverage(Double voteAverage) { this.voteAverage = voteAverage; }
+    public Double getPopularity() { return popularity; }
+    public void setPopularity(Double popularity) { this.popularity = popularity; }
+    public TmdbKeywordsResponseDTO getKeywords() { return keywords; }
+    public void setKeywords(TmdbKeywordsResponseDTO keywords) { this.keywords = keywords; }
     public String getPosterPath() { return posterPath; }
     public void setPosterPath(String posterPath) { this.posterPath = posterPath; }
     public String getBackdropPath() { return backdropPath; }

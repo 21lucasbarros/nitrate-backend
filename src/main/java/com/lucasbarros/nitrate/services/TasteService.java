@@ -9,7 +9,8 @@ import com.lucasbarros.nitrate.entities.Movie;
 import com.lucasbarros.nitrate.entities.Review;
 import com.lucasbarros.nitrate.entities.TasteProfile;
 import com.lucasbarros.nitrate.entities.User;
-import com.lucasbarros.nitrate.graph.MovieGraphCache;
+import com.lucasbarros.nitrate.recommender.hybrid.MovieFeatures;
+import com.lucasbarros.nitrate.recommender.hybrid.PostgresCandidateSource;
 import com.lucasbarros.nitrate.repositories.MovieRepository;
 import com.lucasbarros.nitrate.repositories.ReviewRepository;
 import com.lucasbarros.nitrate.repositories.TasteProfileRepository;
@@ -17,6 +18,7 @@ import com.lucasbarros.nitrate.repositories.UserRepository;
 import com.lucasbarros.nitrate.taste.TasteMatcher;
 import com.lucasbarros.nitrate.taste.TasteMatcher.Preferencias;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,7 +43,8 @@ public class TasteService {
     @Autowired private UserRepository userRepository;
     @Autowired private MovieRepository movieRepository;
     @Autowired private ReviewRepository reviewRepository;
-    @Autowired private MovieGraphCache graphCache;
+    @Autowired private PostgresCandidateSource candidateSource;
+    @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private TasteMatcher tasteMatcher;
     @Autowired private RecommendationService recommendationService;
 
@@ -56,8 +59,19 @@ public class TasteService {
         // o que ela já registrou no diário não precisa ser perguntado de novo
         Set<Long> registrados = reviewRepository.findByUserOrderByCreatedAtDesc(user).stream()
                 .map(Review::getMovie).map(Movie::getId).collect(Collectors.toSet());
-        // filmes do grafo: já vêm com gêneros, diretor e franquia carregados
-        return tasteMatcher.grupos(prefs, graphCache.obter().getAllMovies(), registrados, CANDIDATOS).stream()
+        // Carrega apenas o pool curado dos filmes mais relevantes com pôster (indexado no Postgres,
+        // sem carregar 235k+ filmes na RAM pelo MovieGraphCache)
+        List<Long> topIds = jdbcTemplate.queryForList("""
+                SELECT m.id
+                FROM tb_movie m
+                WHERE m.poster_path IS NOT NULL
+                ORDER BY COALESCE(m.quality_prior, 0.5) DESC, m.rating DESC NULLS LAST, m.id
+                LIMIT 3000
+                """, Long.class);
+        List<Movie> pool = candidateSource.loadMovieFeatures(topIds).values().stream()
+                .map(MovieFeatures::toLightweightMovie)
+                .toList();
+        return tasteMatcher.grupos(prefs, pool, registrados, CANDIDATOS).stream()
                 .map(g -> new TasteCandidateGroupDTO(g.id(), g.label(), g.filmes().stream().map(MovieDTO::new).toList()))
                 .toList();
     }

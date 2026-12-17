@@ -19,6 +19,9 @@ public class Actor implements Serializable {
     @Column(nullable = false, unique = true)
     private String name;
 
+    @Column(name = "tmdb_id")
+    private Long tmdbId;
+
     public Actor() {
     }
 
@@ -40,6 +43,14 @@ public class Actor implements Serializable {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public Long getTmdbId() {
+        return tmdbId;
+    }
+
+    public void setTmdbId(Long tmdbId) {
+        this.tmdbId = tmdbId;
     }
 
     @Override

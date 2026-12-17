@@ -45,8 +45,30 @@ public class Movie implements Serializable {
     @OneToMany(mappedBy = "movie", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<MovieCast> cast = new ArrayList<>();
 
+    @BatchSize(size = 50)
+    @ManyToMany
+    @JoinTable(name = "tb_movie_keyword",
+            joinColumns = @JoinColumn(name = "movie_id"),
+            inverseJoinColumns = @JoinColumn(name = "keyword_id"))
+    private Set<Keyword> keywords = new HashSet<>();
+
     @Column(unique = true)
     private Long tmdbId;
+
+    private Integer voteCount;
+
+    private Double popularity;
+
+    @Column(length = 16)
+    private String originalLanguage;
+
+    private Integer runtime;
+
+    // qualidade bayesiana pré-calculada em [0, 1] para ordenação indexada sem full-scan
+    private Double qualityPrior;
+
+    @Column(nullable = false, columnDefinition = "boolean not null default true")
+    private boolean simDirty = true;
 
     @Column(length = 1000)
     private String overview;
@@ -234,6 +256,76 @@ public class Movie implements Serializable {
 
     public void setRadarNoStreaming(Boolean radarNoStreaming) {
         this.radarNoStreaming = radarNoStreaming;
+    }
+
+    public Set<Keyword> getKeywords() {
+        return keywords;
+    }
+
+    public void setKeywords(Set<Keyword> keywords) {
+        this.keywords = keywords;
+    }
+
+    public Integer getVoteCount() {
+        return voteCount;
+    }
+
+    public void setVoteCount(Integer voteCount) {
+        this.voteCount = voteCount;
+    }
+
+    public Double getPopularity() {
+        return popularity;
+    }
+
+    public void setPopularity(Double popularity) {
+        this.popularity = popularity;
+    }
+
+    public String getOriginalLanguage() {
+        return originalLanguage;
+    }
+
+    public void setOriginalLanguage(String originalLanguage) {
+        this.originalLanguage = originalLanguage;
+    }
+
+    public Integer getRuntime() {
+        return runtime;
+    }
+
+    public void setRuntime(Integer runtime) {
+        this.runtime = runtime;
+    }
+
+    public Double getQualityPrior() {
+        return qualityPrior;
+    }
+
+    public void setQualityPrior(Double qualityPrior) {
+        this.qualityPrior = qualityPrior;
+    }
+
+    public boolean isSimDirty() {
+        return simDirty;
+    }
+
+    public void setSimDirty(boolean simDirty) {
+        this.simDirty = simDirty;
+    }
+
+    /**
+     * Nota de qualidade bayesiana em [0, 1]. Com poucos votos (ou sem vote_count), encolhe para
+     * o prior neutro (6.5) para evitar que filmes obscuros com 2 votos nota 9.5 vençam clássicos.
+     */
+    public static double calcularQualityPrior(Double rating, Integer voteCount) {
+        if (rating == null || rating <= 0.0) return 0.5;
+        double votos = voteCount == null ? 60.0 : Math.max(0, voteCount);
+        double priorMedia = 6.5;
+        double pesoPrior = 250.0;
+        double bayes = (votos * rating + pesoPrior * priorMedia) / (votos + pesoPrior);
+        double norm = (bayes - 4.0) / 5.0; // 4.0 -> 0.0, 9.0 -> 1.0
+        return Math.max(0.0, Math.min(1.0, Math.round(norm * 10_000.0) / 10_000.0));
     }
 
     public MovieCast findCastMember(String actorName) {

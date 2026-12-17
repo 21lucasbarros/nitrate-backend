@@ -23,6 +23,10 @@ public interface FavoritePersonRepository extends JpaRepository<FavoritePerson, 
 
     List<FavoritePerson> findByUserOrderByPositionAsc(User user);
 
+    // projeção enxuta para o recomendador: evita recarregar a entidade User EAGER fora de transação
+    @Query("select f.kind, f.tmdbId, f.name, f.position from FavoritePerson f where f.user = :user order by f.position asc")
+    List<Object[]> findSinaisParaRecomendacao(@Param("user") User user);
+
     List<FavoritePerson> findByUserAndKindOrderByPositionAsc(User user, FavoritePerson.Kind kind);
 
     // mesmo motivo do FavoriteFilmRepository: apaga direto no banco antes de inserir a lista nova

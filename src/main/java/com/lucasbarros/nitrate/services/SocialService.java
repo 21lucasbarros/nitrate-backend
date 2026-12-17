@@ -55,6 +55,7 @@ public class SocialService {
     @Autowired private RateLimiter rateLimiter;
     @Autowired private BlockService blockService;
     @Autowired private MoviePosterService moviePosterService;
+    @Autowired(required = false) private RecommendationService recommendationService;
 
     // idempotente: seguir quem já segue não faz nada
     @Transactional
@@ -194,6 +195,7 @@ public class SocialService {
                     .orElseThrow(() -> new ResourceNotFoundException("Filme não encontrado. Id: " + id));
             favoriteFilmRepository.save(new FavoriteFilm(eu, filme, i + 1));
         }
+        if (recommendationService != null) recommendationService.invalidar(eu.getId());
         return favoritos(eu);
     }
 
