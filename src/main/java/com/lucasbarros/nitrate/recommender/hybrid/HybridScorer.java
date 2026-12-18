@@ -3,6 +3,8 @@ package com.lucasbarros.nitrate.recommender.hybrid;
 import com.lucasbarros.nitrate.entities.RoleType;
 import com.lucasbarros.nitrate.graph.ConnectionType;
 import com.lucasbarros.nitrate.recommender.ExplanationFactor;
+import com.lucasbarros.nitrate.recommender.ExplanationFactor.Chronology;
+import com.lucasbarros.nitrate.recommender.RecommendationExplainer;
 import com.lucasbarros.nitrate.recommender.RecommendationResult;
 import com.lucasbarros.nitrate.recommender.hybrid.CandidatePool.AnchorHit;
 import com.lucasbarros.nitrate.recommender.hybrid.CandidatePool.SocialHit;
@@ -110,11 +112,12 @@ public class HybridScorer {
             double sCast = scoreCast(cand, profile, positiveHistory, factorBuilders);
 
             // 5. Canal Franquia (inteligência de estado da saga + ordem cronológica)
-            double sFranchise = scoreFranchise(cand, profile, pool.franchiseSteps().get(cand.id()), factorBuilders);
+            double sFranchise = scoreFranchise(cand, profile, pool.franchiseSteps().get(cand.id()), positiveHistory, factorBuilders);
 
             // 6. Canal Social (vizinhos de gosto): atenua se o filme não tiver nenhum outro elo com o perfil,
             // evitando que blockbusters genéricos populares na comunidade (ex.: Shrek) furem a fila
-            double sSocial = scoreSocial(pool.socialHits().get(cand.id()), factorBuilders);
+            double sSocialRaw = scoreSocial(pool.socialHits().get(cand.id()), factorBuilders);
+            double sSocial = sSocialRaw;
             boolean hasPersonalAlignment = sCf >= 0.15 || sTheme >= 0.18 || sCreator >= 0.15 || sCast >= 0.15 || sFranchise >= 0.25;
             if (sSocial > 0 && !hasPersonalAlignment) {
                 sSocial *= 0.45;
@@ -223,6 +226,8 @@ public class HybridScorer {
                     ? finalScore * (0.7 + 0.3 * cand.bayesianQuality())
                     : 0.0;
 
+            double socialAttenuation = sSocialRaw > 0.0 ? (sSocial / sSocialRaw) : 1.0;
+            applyWeightedContributions(factorBuilders, wCf, wTheme, wCreator, wCast, wFranchise, wSocial * socialAttenuation);
             List<ExplanationFactor> factors = buildExplanationFactors(cand, profile, factorBuilders);
             List<String> legacyReasons = buildLegacyReasons(factors, quizMotif);
 
@@ -247,6 +252,8 @@ public class HybridScorer {
         }).reversed());
 
         double sum = 0.0;
+        int maxCommon = 0;
+        int minStrongCommon = Integer.MAX_VALUE;
         FactorBuilder fb = new FactorBuilder(ConnectionType.CO_LIKED, null, false, null);
         int count = 0;
         for (AnchorHit hit : sorted) {
@@ -254,12 +261,21 @@ public class HybridScorer {
             double anchorW = anchor == null ? 0.5 : anchor.weight();
             double contrib = (hit.similarity() * anchorW) / (1.0 + count * 0.45);
             sum += contrib;
-            if (anchor != null) fb.addSource(anchor.movieId(), anchor.features().title(), contrib);
+            int common = hit.commonCount();
+            if (common > maxCommon) maxCommon = common;
+            // Só adiciona como âncora nominal filmes que individualmente atingem o suporte mínimo
+            if (anchor != null && common >= RecommendationExplainer.MIN_SUPORTE_CO_LIKED_REFERENCIA) {
+                fb.addSource(anchor.movieId(), anchor.features().title(), contrib);
+                if (common < minStrongCommon) minStrongCommon = common;
+            }
             count++;
         }
         double norm = 1.0 - Math.exp(-1.55 * sum);
         if (norm > 0.05) {
-            fb.totalContribution = norm * 1.15;
+            // Armazena a fração do canal (será multiplicada pelo peso efetivo wCf em applyWeightedContributions)
+            fb.totalContribution = norm;
+            // supportCount reflete o suporte mínimo garantido das âncoras efetivamente expostas (ou maxCommon se nenhuma atingiu o piso)
+            fb.supportCount = fb.sources.isEmpty() ? maxCommon : minStrongCommon;
             factors.add(fb);
         }
         return norm;
@@ -312,11 +328,12 @@ public class HybridScorer {
         double kwNorm = 1.0 - Math.exp(-1.25 * kwSum);
         if (kwNorm > 0.12 && bestKwTranslated != null) {
             FactorBuilder fb = new FactorBuilder(ConnectionType.KEYWORD_THEME, bestKwTranslated, false, null);
-            fb.totalContribution = kwNorm * 0.95;
+            // Fração real desta única keyword dentro do canal temático (não herda 100% da soma de todas as keywords)
+            double singleKwShare = kwSum > 0.0 ? (bestKwScore / kwSum) : 1.0;
+            fb.totalContribution = kwNorm * 0.34 * singleKwShare;
             addMatchingHistoryByKeyword(fb, bestKwRaw, positiveHistory);
-            if (fb.sources.isEmpty() && bestContentAnchor != null) {
-                fb.addSource(bestContentAnchor.movieId(), bestContentAnchor.features().title(), kwNorm);
-            }
+            // Nunca atribui a keyword a bestContentAnchor quando nenhum filme do histórico a possui
+            fb.supportCount = fb.sources.size();
             factors.add(fb);
         }
 
@@ -343,11 +360,13 @@ public class HybridScorer {
             }
         }
         double genreCombined = 1.0 - Math.exp(-1.10 * (0.60 * pairScore + 0.40 * genreScore));
+        double genreChannelShare = cand.keywords().isEmpty() ? 0.42 : 0.24;
         boolean emittedGenre = false;
         if (genreCombined > 0.12 && bestGenre != null) {
             FactorBuilder fb = new FactorBuilder(ConnectionType.GENRE, bestGenre, false, null);
-            fb.totalContribution = genreCombined * 0.55;
+            fb.totalContribution = genreCombined * genreChannelShare;
             addMatchingHistoryByGenre(fb, bestGenre, positiveHistory);
+            fb.supportCount = fb.sources.size();
             factors.add(fb);
             emittedGenre = true;
         }
@@ -373,11 +392,9 @@ public class HybridScorer {
         // Garante fator explicativo real quando a similaridade temática/estrutural foi relevante
         if (!emittedGenre && bestKwTranslated == null && combined >= 0.15 && bestGenre != null) {
             FactorBuilder fb = new FactorBuilder(ConnectionType.GENRE, bestGenre, false, null);
-            fb.totalContribution = combined * 0.45;
+            fb.totalContribution = combined * genreChannelShare;
             addMatchingHistoryByGenre(fb, bestGenre, positiveHistory);
-            if (fb.sources.isEmpty() && bestContentAnchor != null) {
-                fb.addSource(bestContentAnchor.movieId(), bestContentAnchor.features().title(), combined);
-            }
+            fb.supportCount = fb.sources.size();
             factors.add(fb);
         }
         return combined;
@@ -393,7 +410,7 @@ public class HybridScorer {
 
         boolean declared = profile.isDeclaredFavoriteDirector(cand.directorTmdbId(), cand.directorName());
         FactorBuilder fb = new FactorBuilder(ConnectionType.DIRECTOR, cand.directorName(), declared, null);
-        fb.totalContribution = aff * 1.10;
+        fb.totalContribution = Math.min(1.0, aff);
         String candKey = cand.directorCanonicalKey();
         // Busca em todo o histórico positivo (não só nas 24 âncoras) para nunca perder o filme real do diretor
         for (MovieInteraction mi : positiveHistory) {
@@ -405,6 +422,7 @@ public class HybridScorer {
             }
             if (fb.sources.size() >= 4) break;
         }
+        fb.supportCount = fb.sources.size();
         factors.add(fb);
         return Math.min(1.0, aff);
     }
@@ -425,6 +443,7 @@ public class HybridScorer {
         matched.sort(Comparator.comparingDouble(CastScore::affinity).reversed());
 
         double total = 0.0;
+        List<FactorBuilder> actorBuilders = new ArrayList<>(2);
         for (int i = 0; i < matched.size(); i++) {
             CastScore cs = matched.get(i);
             // Retorno decrescente forte: evita filmes com 3 atores coadjuvantes dominarem tudo
@@ -435,7 +454,7 @@ public class HybridScorer {
                 boolean declared = profile.isDeclaredFavoriteActor(cs.cast().actorTmdbId(), cs.cast().actorName());
                 FactorBuilder fb = new FactorBuilder(ConnectionType.ACTOR, cs.cast().actorName(),
                         declared, cs.cast().role());
-                fb.totalContribution = effective * 0.85;
+                fb.totalContribution = effective;
                 String key = cs.cast().canonicalKey();
                 String normActor = cs.cast().normalizedName();
                 // Busca em todo o histórico positivo para sempre atribuir filmes reais do ator (sem alocar Stream)
@@ -455,15 +474,24 @@ public class HybridScorer {
                         if (fb.sources.size() >= 4) break;
                     }
                 }
+                fb.supportCount = fb.sources.size();
+                actorBuilders.add(fb);
                 factors.add(fb);
             }
         }
-        return Math.min(1.0, total);
+        double capped = Math.min(1.0, total);
+        if (total > 0.0) {
+            for (FactorBuilder fb : actorBuilders) {
+                fb.totalContribution = capped * (fb.totalContribution / total);
+            }
+        }
+        return capped;
     }
 
     private double scoreFranchise(MovieFeatures cand,
                                   UserTasteProfile profile,
                                   Integer step,
+                                  List<MovieInteraction> positiveHistory,
                                   List<FactorBuilder> factors) {
         String fKey = cand.franchiseKey();
         if (fKey == null) return 0.0;
@@ -484,14 +512,52 @@ public class HybridScorer {
             else base *= 0.55;
         }
 
+        double capped = Math.min(1.0, base);
         FactorBuilder fb = new FactorBuilder(ConnectionType.FRANCHISE, cand.franchiseName(), false, null);
-        fb.totalContribution = base * 1.15;
+        fb.totalContribution = capped;
+        fb.supportCount = fa.positiveMovieIds().size();
+        fb.chronology = computeFranchiseChronology(cand, fa, positiveHistory);
         for (int i = 0; i < fa.positiveMovieIds().size(); i++) {
             // Preserva subtítulos de capítulos da mesma franquia (ex.: "Guerra nas Estrelas: O Império Contra-Ataca")
             fb.addExactSource(fa.positiveMovieIds().get(i), fa.positiveTitles().get(i));
         }
         factors.add(fb);
-        return Math.min(1.0, base);
+        return capped;
+    }
+
+    private static Chronology computeFranchiseChronology(MovieFeatures cand,
+                                                         FranchiseAffinity fa,
+                                                         List<MovieInteraction> positiveHistory) {
+        Integer candYear = cand.releaseYear();
+        LocalDate candDate = cand.releaseDate();
+        if (candYear == null && candDate == null) return Chronology.UNKNOWN;
+        boolean hasEarlierSeen = false;
+        boolean hasLaterSeen = false;
+        for (Long seenId : fa.positiveMovieIds()) {
+            MovieFeatures seen = null;
+            for (MovieInteraction mi : positiveHistory) {
+                if (seenId.equals(mi.movieId())) {
+                    seen = mi.features();
+                    break;
+                }
+            }
+            if (seen == null) continue;
+            int cmp = compareRelease(candDate, candYear, seen.releaseDate(), seen.releaseYear());
+            if (cmp > 0) hasEarlierSeen = true;      // candidato é posterior a um visto
+            else if (cmp < 0) hasLaterSeen = true;   // candidato é anterior a um visto
+        }
+        if (hasLaterSeen && !hasEarlierSeen) return Chronology.BEFORE;
+        if (hasEarlierSeen && !hasLaterSeen) return Chronology.AFTER;
+        if (hasEarlierSeen && hasLaterSeen) return Chronology.BETWEEN;
+        return Chronology.UNKNOWN;
+    }
+
+    private static int compareRelease(LocalDate d1, Integer y1, LocalDate d2, Integer y2) {
+        if (d1 != null && d2 != null) return d1.compareTo(d2);
+        int year1 = y1 != null ? y1 : (d1 != null ? d1.getYear() : 0);
+        int year2 = y2 != null ? y2 : (d2 != null ? d2.getYear() : 0);
+        if (year1 == 0 || year2 == 0) return 0;
+        return Integer.compare(year1, year2);
     }
 
     private double scoreSocial(SocialHit hit, List<FactorBuilder> factors) {
@@ -499,7 +565,8 @@ public class HybridScorer {
         double norm = Math.min(1.0, hit.score());
         if (norm > 0.15) {
             FactorBuilder fb = new FactorBuilder(ConnectionType.TASTE_NEIGHBORS, null, false, null);
-            fb.totalContribution = norm * 0.95;
+            fb.totalContribution = norm;
+            fb.supportCount = hit.neighborCount();
             factors.add(fb);
         }
         return norm;
@@ -638,6 +705,30 @@ public class HybridScorer {
         }
     }
 
+    /**
+     * Converte a fração bruta de cada fator na sua contribuição real ponderada dentro do baseScore,
+     * respeitando pesos dinâmicos, redistribuição de canais indisponíveis e atenuação social.
+     */
+    private static void applyWeightedContributions(List<FactorBuilder> builders,
+                                                   double wCf,
+                                                   double wTheme,
+                                                   double wCreator,
+                                                   double wCast,
+                                                   double wFranchise,
+                                                   double wSocialEffective) {
+        for (FactorBuilder fb : builders) {
+            double weight = switch (fb.type) {
+                case CO_LIKED -> wCf;
+                case KEYWORD_THEME, GENRE -> wTheme;
+                case DIRECTOR -> wCreator;
+                case ACTOR -> wCast;
+                case FRANCHISE -> wFranchise;
+                case TASTE_NEIGHBORS -> wSocialEffective;
+            };
+            fb.totalContribution *= weight;
+        }
+    }
+
     private static List<ExplanationFactor> buildExplanationFactors(MovieFeatures cand,
                                                                    UserTasteProfile profile,
                                                                    List<FactorBuilder> builders) {
@@ -646,7 +737,7 @@ public class HybridScorer {
         List<ExplanationFactor> factors = new ArrayList<>(Math.min(6, builders.size()));
         for (int i = 0; i < Math.min(6, builders.size()); i++) {
             FactorBuilder fb = builders.get(i);
-            if (fb.totalContribution <= 0.02) continue;
+            if (fb.totalContribution <= 0.005) continue;
             // Nunca inventa um filme de origem não relacionado: só mantém fontes reais daquele fator
             List<Long> srcIds = new ArrayList<>(fb.sources.keySet());
             List<String> srcTitles = new ArrayList<>(fb.sources.values());
@@ -657,7 +748,9 @@ public class HybridScorer {
                     List.copyOf(srcIds),
                     List.copyOf(srcTitles),
                     fb.favoriteDeclared,
-                    fb.actorRole
+                    fb.actorRole,
+                    fb.supportCount,
+                    fb.chronology
             ));
         }
         return factors;
@@ -670,13 +763,16 @@ public class HybridScorer {
         }
         for (int i = 0; i < Math.min(3, factors.size()); i++) {
             ExplanationFactor f = factors.get(i);
+            boolean temOrigens = f.sourceTitles() != null && !f.sourceTitles().isEmpty();
             String origens = formatTitles(f.sourceTitles());
             String line = switch (f.type()) {
                 case DIRECTOR -> "mesmo diretor (" + f.attribute() + "), como em " + origens;
                 case ACTOR -> "elenco em comum: " + f.attribute() + ", como em " + origens;
                 case FRANCHISE -> "mesma franquia: " + f.attribute() + ", como em " + origens;
                 case GENRE -> "mesmo gênero: " + f.attribute() + ", como em " + origens;
-                case CO_LIKED -> "quem curtiu " + origens + " também curtiu";
+                case CO_LIKED -> (temOrigens && f.supportCount() >= RecommendationExplainer.MIN_SUPORTE_CO_LIKED_REFERENCIA)
+                        ? "quem curtiu " + origens + " também curtiu"
+                        : "bem avaliado por perfis com gosto parecido com o seu";
                 case KEYWORD_THEME -> "tema em comum: " + f.attribute() + ", como em " + origens;
                 case TASTE_NEIGHBORS -> "muito bem avaliado por quem tem gosto parecido com o seu";
             };
@@ -722,6 +818,8 @@ public class HybridScorer {
         final boolean favoriteDeclared;
         final RoleType actorRole;
         double totalContribution;
+        int supportCount;
+        Chronology chronology = Chronology.UNKNOWN;
         final LinkedHashMap<Long, String> sources = new LinkedHashMap<>();
 
         FactorBuilder(ConnectionType type, String attribute, boolean favoriteDeclared, RoleType actorRole) {

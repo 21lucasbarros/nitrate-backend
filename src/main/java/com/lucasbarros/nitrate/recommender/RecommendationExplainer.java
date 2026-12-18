@@ -3,6 +3,8 @@ package com.lucasbarros.nitrate.recommender;
 import com.lucasbarros.nitrate.entities.Movie;
 import com.lucasbarros.nitrate.entities.RoleType;
 import com.lucasbarros.nitrate.graph.ConnectionType;
+import com.lucasbarros.nitrate.recommender.ExplanationFactor.Chronology;
+import com.lucasbarros.nitrate.recommender.hybrid.KeywordTranslator;
 import com.lucasbarros.nitrate.recommender.hybrid.UserTasteProfile;
 
 import java.util.ArrayDeque;
@@ -31,6 +33,9 @@ public class RecommendationExplainer {
 
     // Segundo fator só entra na narrativa combinada se tiver peso expressivo frente ao principal
     private static final double RAZAO_MINIMA_SEGUNDO_FATOR = 0.35;
+    // Mínimo de usuários em comum para citar um filme âncora específico em CO_LIKED (abaixo disso, explica como descoberta coletiva)
+    public static final int MIN_SUPORTE_CO_LIKED_REFERENCIA = 5;
+    private static final int MAX_TAMANHO_FRASE = 210;
     private static final int JANELA_TEMPLATES = 16;
     private static final int JANELA_ABERTURAS = 4;
 
@@ -187,8 +192,9 @@ public class RecommendationExplainer {
             return "Sugerido a partir das relações do seu histórico no Nitrate.";
         }
 
-        ExplanationFactor principal = fatores.get(0);
-        ExplanationFactor secundario = selecionarFatorSecundario(fatores, principal);
+        ExplanationFactor[] par = selecionarParFatores(fatores);
+        ExplanationFactor principal = par[0];
+        ExplanationFactor secundario = par[1];
 
         List<Variante> variantes;
         if (secundario != null) {
@@ -204,6 +210,99 @@ public class RecommendationExplainer {
         }
 
         return escolherVariante(variantes, movieId, indice, templatesRecentes, aberturasRecentes, iniciosUsados);
+    }
+
+    /**
+     * Escolhe o par (principal, secundario) mais informativo e verificável entre os fatores
+     * que realmente contribuíram para a pontuação. Prioriza conexões concretas (DIRECTOR + ACTOR,
+     * FRANCHISE) sobre keywords abstratas ou gêneros amplos.
+     */
+    private ExplanationFactor[] selecionarParFatores(List<ExplanationFactor> fatores) {
+        ExplanationFactor topo = fatores.get(0);
+        double maxContrib = topo.contribution();
+        if (fatores.size() < 2 || maxContrib <= 0.0) {
+            return new ExplanationFactor[]{topo, null};
+        }
+
+        ExplanationFactor bestDir = null;
+        ExplanationFactor bestAct = null;
+        ExplanationFactor bestFra = null;
+        ExplanationFactor bestCol = null;
+        ExplanationFactor bestThm = null;
+        ExplanationFactor bestGen = null;
+
+        for (ExplanationFactor f : fatores) {
+            if (f.contribution() <= 0.0) continue;
+            switch (f.type()) {
+                case DIRECTOR -> { if (bestDir == null) bestDir = f; }
+                case ACTOR -> { if (bestAct == null) bestAct = f; }
+                case FRANCHISE -> { if (bestFra == null) bestFra = f; }
+                case CO_LIKED -> { if (bestCol == null) bestCol = f; }
+                case KEYWORD_THEME -> {
+                    if (bestThm == null && f.attribute() != null && !f.attribute().isBlank()) bestThm = f;
+                }
+                case GENRE -> {
+                    if (bestGen == null && f.attribute() != null && !f.attribute().isBlank()) bestGen = f;
+                }
+                default -> { }
+            }
+        }
+
+        boolean dirRelevante = bestDir != null && (bestDir.contribution() >= maxContrib * 0.18 || bestDir.favoriteDeclared());
+        boolean actRelevante = bestAct != null && (bestAct.contribution() >= maxContrib * 0.18 || bestAct.favoriteDeclared());
+        boolean actParaDupla = bestAct != null && (actRelevante
+                || (bestAct.actorRoleInCandidate() == RoleType.PROTAGONIST && bestAct.contribution() >= maxContrib * 0.10));
+        boolean fraRelevante = bestFra != null && (bestFra == topo || bestFra.contribution() >= maxContrib * 0.22);
+        boolean colRelevante = bestCol != null && bestCol.contribution() >= maxContrib * 0.25;
+        boolean colForte = colRelevante && ehCoLikedComReferenciaForte(bestCol);
+        boolean thmRelevante = bestThm != null && bestThm.contribution() >= maxContrib * 0.18;
+        boolean genRelevante = bestGen != null && bestGen.contribution() >= maxContrib * 0.18;
+
+        // 1. Parceria/encontro Diretor + Ator (sempre vence Diretor/Ator + keyword abstrata)
+        if (dirRelevante && actParaDupla) {
+            return new ExplanationFactor[]{bestDir, bestAct};
+        }
+        // 2. Franquia (opcionalmente acompanhada de diretor ou ator relevante)
+        if (fraRelevante) {
+            if (dirRelevante) return new ExplanationFactor[]{bestFra, bestDir};
+            if (actRelevante) return new ExplanationFactor[]{bestFra, bestAct};
+            return new ExplanationFactor[]{bestFra, null};
+        }
+        // 3. Diretor + melhor complemento (CO_LIKED forte, tema concreto ou gênero)
+        if (dirRelevante) {
+            ExplanationFactor comp = melhorComplemento(bestDir, colForte ? bestCol : null, thmRelevante ? bestThm : null, genRelevante ? bestGen : null);
+            return new ExplanationFactor[]{bestDir, comp};
+        }
+        // 4. Ator + melhor complemento (tema concreto, gênero ou CO_LIKED forte)
+        if (actRelevante) {
+            ExplanationFactor comp = melhorComplemento(bestAct, thmRelevante ? bestThm : null, genRelevante ? bestGen : null, colForte ? bestCol : null);
+            return new ExplanationFactor[]{bestAct, comp};
+        }
+        // 5. CO_LIKED (se tiver suporte fraco, não associa um único filme; pode complementar com tema/gênero)
+        if (colRelevante) {
+            ExplanationFactor comp = melhorComplemento(bestCol, thmRelevante ? bestThm : null, genRelevante ? bestGen : null, null);
+            return new ExplanationFactor[]{bestCol, comp};
+        }
+
+        return new ExplanationFactor[]{topo, selecionarFatorSecundario(fatores, topo)};
+    }
+
+    private static ExplanationFactor melhorComplemento(ExplanationFactor principal, ExplanationFactor... opcoes) {
+        ExplanationFactor melhor = null;
+        for (ExplanationFactor f : opcoes) {
+            if (f == null || f.type() == principal.type()) continue;
+            if (f.contribution() < principal.contribution() * RAZAO_MINIMA_SEGUNDO_FATOR) continue;
+            if (melhor == null || f.contribution() > melhor.contribution()) {
+                melhor = f;
+            }
+        }
+        return melhor;
+    }
+
+    private static boolean ehCoLikedComReferenciaForte(ExplanationFactor col) {
+        if (col == null || col.sourceTitles() == null || col.sourceTitles().isEmpty()) return false;
+        // supportCount == 0 indica fator legado (MovieGraph) sem contagem de usuários em comum
+        return col.supportCount() == 0 || col.supportCount() >= MIN_SUPORTE_CO_LIKED_REFERENCIA;
     }
 
     private ExplanationFactor selecionarFatorSecundario(List<ExplanationFactor> fatores, ExplanationFactor principal) {
@@ -262,29 +361,34 @@ public class RecommendationExplainer {
                     "Aposta em " + tema + " — um território que conversa direto com o seu histórico."));
             return v;
         }
-        v.add(new Variante("thm-1", "atmosfera",
-                capitalizar(tema) + " na mesma sintonia que se destacou em " + origens + ", que você " + verboPositivo(sinal, multiplas) + " no diário."));
+        if (KeywordTranslator.canOpenSentence(tema)) {
+            v.add(new Variante("thm-1", "atmosfera",
+                    capitalizar(tema) + " na mesma sintonia que se destacou em " + origens + ", que você " + verboPositivo(sinal, multiplas) + " no diário."));
+        } else {
+            v.add(new Variante("thm-1", "atmosfera",
+                    "Explora " + tema + " na mesma sintonia de " + origens + ", que você " + verboPositivo(sinal, multiplas) + " no diário."));
+        }
         v.add(new Variante("thm-2", "conexao",
-                "Dialoga de perto com " + origens + " pelo olhar voltado a " + tema + " e pela atmosfera que costuma funcionar para você."));
+                "Dialoga de perto com " + origens + " pelo foco em " + tema + ", um tema que tem funcionado no seu histórico."));
         v.add(new Variante("thm-3", "descoberta",
-                "Uma escolha fora do óbvio, mas com o mesmo DNA de " + tema + " que brilhou para você em " + origens + "."));
+                "Compartilha o foco em " + tema + " com " + origens + ", " + (multiplas ? "títulos" : "título") + " que você " + verboPositivo(sinal, multiplas) + "."));
         v.add(new Variante("thm-4", "clima",
-                "Se " + origens + " te prendeu, este mergulha ainda mais fundo no mesmo terreno de " + tema + "."));
+                "Se " + origens + " te prendeu, este aborda " + tema + " sob outro ângulo."));
         return v;
     }
 
     private List<Variante> variantesVizinhos(ExplanationFactor f, Contexto ctx) {
         List<Variante> v = new ArrayList<>();
         v.add(new Variante("viz-1", "comunidade",
-                "Queridinho entre perfis no Nitrate que avaliam filmes de forma muito parecida com você — ótima aposta para descobrir algo novo."));
+                "Muito bem avaliado por pessoas no Nitrate que avaliam filmes de forma parecida com você."));
         v.add(new Variante("viz-2", "afinidade",
-                "Aposta certeira entre cinéfilos que dividem várias das suas notas mais altas e referências por aqui."));
+                "Descoberta recorrente entre cinéfilos que dividem várias das suas notas mais altas por aqui."));
         v.add(new Variante("viz-3", "conexao",
-                "Aparece com força e notas altas nos diários de quem compartilha sintonia real com o seu gosto cinematográfico."));
+                "Aparece com boas avaliações nos diários de quem compartilha sintonia com o seu gosto cinematográfico."));
         v.add(new Variante("viz-4", "historico",
-                "Escolha recorrente de pessoas que vibraram com vários dos mesmos títulos que se destacaram no seu diário."));
+                "Escolha frequente de pessoas que gostaram de vários dos mesmos títulos que se destacaram no seu diário."));
         v.add(new Variante("viz-5", "descoberta",
-                "Fora da sua rota mais óbvia, mas muito elogiado por quem tem um histórico de avaliações parecido com o seu."));
+                "Recomendado por padrões de gosto compartilhados: muito elogiado por perfis com histórico parecido com o seu."));
         return v;
     }
 
@@ -432,6 +536,13 @@ public class RecommendationExplainer {
                 || (g2 != null && ctx.filmesPositivosGenero(g2) >= 3);
 
         List<Variante> v = new ArrayList<>();
+        if (titulosCombinados.isEmpty()) {
+            v.add(new Variante("gen-no1", "genero",
+                    "Explora " + generoExpr + ", um estilo alinhado às referências do seu perfil."));
+            v.add(new Variante("gen-no2", "clima",
+                    capitalizar(generoExpr) + " em sintonia com o que costuma funcionar no seu histórico."));
+            return v;
+        }
         if (sinal == NivelSinal.ASSISTIU) {
             v.add(new Variante("gen-w1", "genero",
                     "Segue a mesma linha de " + generoExpr + " presente em " + origens + ", registrado no seu diário."));
@@ -451,7 +562,7 @@ public class RecommendationExplainer {
             v.add(new Variante("gen-q1", "genero",
                     "Explora " + generoExpr + ", na mesma linha de " + origens + ", escolhido no seu perfil inicial."));
             v.add(new Variante("gen-q2", "conexao",
-                    "Compartilha o clima de " + generoExpr + " com " + origens + ", título que você marcou ao começar."));
+                    "Compartilha o clima de " + generoExpr + " com " + origens + ", " + (multiplasOrigens ? "títulos" : "título") + " que você marcou ao começar."));
         } else {
             v.add(new Variante("gen-b1", "genero",
                     "Segue pela linha de " + generoExpr + " de " + origens + ", que você " + verboPositivo(sinal, multiplasOrigens) + " recentemente."));
@@ -480,29 +591,47 @@ public class RecommendationExplainer {
             return v;
         }
 
+        Chronology cron = f.chronology();
         if (mesmoNome || srcs.isEmpty()) {
             v.add(new Variante("fra-m1", "voce",
-                    "Depois da sua boa resposta a " + franquia + ", este capítulo expande o mesmo universo com uma nova história."));
+                    "Depois da sua boa resposta a " + franquia + ", este capítulo expande o mesmo universo com outra história."));
             v.add(new Variante("fra-m2", "franquia",
-                    "Continua o universo de " + franquia + " — uma boa pedida para acompanhar mais de perto essa saga."));
+                    "Faz parte do universo de " + franquia + " — boa pedida para acompanhar mais de perto essa saga."));
             v.add(new Variante("fra-m3", "clima",
-                    "Para seguir imerso na saga " + franquia + " depois da ótima impressão que o universo deixou no seu diário."));
+                    "Para explorar mais a saga " + franquia + " depois da ótima impressão que o universo deixou no seu diário."));
+        } else if (cron == Chronology.BEFORE) {
+            v.add(new Variante("fra-b1", "franquia",
+                    "Capítulo anterior da saga " + franquia + ", da qual você " + verboReacao(sinal) + " " + origens + "."));
+            v.add(new Variante("fra-b2", "capitulo",
+                    "Volta ao início do universo " + franquia + " — boa pedida depois do que você aprovou em " + origens + "."));
+            v.add(new Variante("fra-b3", "voce",
+                    "Apresenta a fase anterior de " + franquia + ", conectando-se diretamente a " + origens + " no seu diário."));
+        } else if (cron == Chronology.BETWEEN) {
+            v.add(new Variante("fra-i1", "franquia",
+                    "Capítulo intermediário da saga " + franquia + ", da qual você " + verboReacao(sinal) + " " + origens + "."));
+            v.add(new Variante("fra-i2", "capitulo",
+                    "Outro capítulo do universo " + franquia + ", entre as histórias que você já conhece em " + origens + "."));
         } else {
             v.add(new Variante("fra-1", "franquia",
-                    "Continua a saga " + franquia + ", onde você " + verboReacao(sinal) + " " + origens + " — vale explorar mais desse universo."));
+                    "Mais um capítulo da saga " + franquia + ", onde você " + verboReacao(sinal) + " " + origens + " — vale explorar mais desse universo."));
             v.add(new Variante("fra-2", "capitulo",
-                    "Mais um capítulo do universo " + franquia + ", conectando-se diretamente ao que você aprovou em " + origens + "."));
+                    "Expande o universo " + franquia + ", conectando-se diretamente ao que você aprovou em " + origens + "."));
             v.add(new Variante("fra-3", "voce",
-                    "Se " + origens + " funcionou bem para você, aqui está o próximo passo natural dentro da saga " + franquia + "."));
+                    "Se " + origens + " funcionou bem para você, vale conferir este capítulo dentro da saga " + franquia + "."));
             v.add(new Variante("fra-4", "clima",
                     "Para mergulhar mais fundo em " + franquia + " a partir da boa experiência que você teve com " + origens + "."));
-            v.add(new Variante("fra-5", "saga",
-                    "Expande o universo de " + franquia + " na sequência direta de " + origens + ", mantendo o mesmo espírito da série."));
+            if (cron == Chronology.AFTER) {
+                v.add(new Variante("fra-5", "saga",
+                        "Continua o universo de " + franquia + " na sequência direta de " + origens + ", mantendo o mesmo espírito da série."));
+            }
         }
         return v;
     }
 
     private List<Variante> variantesCoLiked(ExplanationFactor f, Contexto ctx) {
+        if (!ehCoLikedComReferenciaForte(f)) {
+            return variantesVizinhos(f, ctx);
+        }
         List<String> srcs = titulosLimpos(f.sourceTitles());
         String origens = listarTitulos(srcs);
         NivelSinal sinal = ctx.sinalMaisForte(f.sourceMovieIds());
@@ -513,18 +642,18 @@ public class RecommendationExplainer {
             v.add(new Variante("col-w1", "comunidade",
                     "Costuma aparecer lado a lado com " + origens + " entre pessoas com diários parecidos."));
             v.add(new Variante("col-w2", "descoberta",
-                    "Frequentemente conectado a " + origens + " pela comunidade — uma rota diferente a partir do seu histórico."));
+                    "Frequentemente conectado a " + origens + " pela comunidade — uma sugestão a partir do seu histórico."));
             return v;
         }
 
         v.add(new Variante("col-1", "comunidade",
-                "Quem curtiu " + origens + " no Nitrate costuma colocar este no topo da lista — uma descoberta com ótima sintonia."));
+                "Quem curtiu " + origens + " no Nitrate costuma avaliar este filme muito bem."));
         v.add(new Variante("col-2", "descoberta",
-                "Descoberta muito elogiada por cinéfilos que também aprovaram " + origens + " e compartilham esse tipo de repertório."));
+                "Muito elogiado por cinéfilos que também aprovaram " + origens + " e compartilham esse tipo de repertório."));
         v.add(new Variante("col-3", "conexao",
-                "Aparece com frequência nos diários de quem " + verboPositivo(sinal, multiplas) + " " + origens + ", abrindo um caminho além do óbvio."));
+                "Aparece com frequência nos diários de quem " + verboPositivo(sinal, multiplas) + " " + origens + "."));
         v.add(new Variante("col-4", "clima",
-                "Uma rota fora do óbvio ligada a " + origens + " pela forte sintonia com outros perfis parecidos no Nitrate."));
+                "Sugestão conectada a " + origens + " pela forte sintonia com outros perfis parecidos no Nitrate."));
         return v;
     }
 
@@ -563,14 +692,20 @@ public class RecommendationExplainer {
             }
             if (!comuns.isEmpty()) {
                 String orig = listarTitulos(comuns);
+                String extraAtor = primeiroTituloFora(actSrcs, comuns);
+                NivelSinal sinalExtra = sinalDoTitulo(act, extraAtor, ctx);
+                boolean curtiuExtra = sinalExtra == NivelSinal.ADOROU || sinalExtra == NivelSinal.AVALIOU_BEM;
+                String sufixoExtra = (extraAtor != null && curtiuExtra)
+                        ? " — e você também curtiu " + ator + " em " + extraAtor
+                        : "";
                 v.add(new Variante("da-1", "parceria",
-                        "Retoma a parceria entre " + diretor + " e " + ator + ", dupla que já rendeu uma ótima experiência para você em " + orig + "."));
+                        comSufixoSeCaber("Retoma a parceria entre " + diretor + " e " + ator + ", dupla que funcionou muito bem para você em " + orig, sufixoExtra)));
                 v.add(new Variante("da-2", "pessoa",
-                        diretor + " e " + ator + " voltam a se encontrar aqui — retomando a mesma sintonia que funcionou em " + orig + "."));
+                        comSufixoSeCaber(diretor + " e " + ator + " voltam a se encontrar aqui, retomando a sintonia de " + orig, sufixoExtra)));
                 v.add(new Variante("da-3", "clima",
-                        "Boa pedida para rever " + ator + " sob o comando de " + diretor + ", depois do impacto deixado por " + orig + "."));
+                        comSufixoSeCaber("Boa pedida para rever " + ator + " sob o comando de " + diretor + ", depois do impacto de " + orig, sufixoExtra)));
                 v.add(new Variante("da-4", "dupla",
-                        "Dupla de peso: " + diretor + " na direção e " + ator + " em cena, retomando a química que brilhou em " + orig + "."));
+                        comSufixoSeCaber("Dupla de peso: " + diretor + " na direção e " + ator + " em cena, como em " + orig, sufixoExtra)));
             } else {
                 String d1 = primeiroTitulo(dirSrcs);
                 String a1 = primeiroTitulo(actSrcs);
@@ -675,71 +810,134 @@ public class RecommendationExplainer {
 
         // 5. Diretor / Ator / Gênero + CO_LIKED
         if (col != null) {
-            String origCol = listarTitulos(titulosLimpos(col.sourceTitles()));
+            boolean refForte = ehCoLikedComReferenciaForte(col);
+            String origCol = refForte ? listarTitulos(titulosLimpos(col.sourceTitles())) : null;
             List<Variante> v = new ArrayList<>();
-            if (sinal == NivelSinal.ASSISTIU) {
+            if (sinal == NivelSinal.ASSISTIU && refForte) {
                 v.add(new Variante("cl-w1", "comunidade",
                         "Além de compartilhar elementos com " + origCol + ", costuma aparecer associado a esse filme na comunidade."));
                 return v;
             }
             if (dir != null) {
                 String origDir = primeiroTitulo(titulosLimpos(dir.sourceTitles()));
-                v.add(new Variante("dc-1", "pessoa",
-                        dir.attribute() + " assina a direção aqui — e o filme costuma conquistar quem curtiu " + origCol + "."));
-                v.add(new Variante("dc-2", "comunidade",
-                        "Muito elogiado por quem gostou de " + origCol + (origDir != null ? ", com " + dir.attribute() + " (" + origDir + ") no comando." : ", sob a direção de " + dir.attribute() + ".")));
+                if (refForte) {
+                    v.add(new Variante("dc-1", "pessoa",
+                            dir.attribute() + " assina a direção aqui — e o filme costuma conquistar quem curtiu " + origCol + "."));
+                    v.add(new Variante("dc-2", "comunidade",
+                            "Muito elogiado por quem gostou de " + origCol + (origDir != null ? ", com " + dir.attribute() + " (" + origDir + ") no comando." : ", sob a direção de " + dir.attribute() + ".")));
+                } else {
+                    v.add(new Variante("dc-1", "pessoa",
+                            dir.attribute() + " assina a direção" + (origDir != null ? " (como em " + origDir + ")" : "") + " e o filme é bem avaliado por perfis parecidos com o seu."));
+                }
             } else if (act != null) {
-                v.add(new Variante("ac-1", "pessoa",
-                        act.attribute() + " no elenco e forte aprovação de quem também curtiu " + origCol + "."));
-                v.add(new Variante("ac-2", "comunidade",
-                        "Queridinho de quem aprovou " + origCol + ", com o reforço de " + act.attribute() + " em cena."));
+                String origAct = primeiroTitulo(titulosLimpos(act.sourceTitles()));
+                if (refForte) {
+                    v.add(new Variante("ac-1", "pessoa",
+                            act.attribute() + " no elenco e forte aprovação de quem também curtiu " + origCol + "."));
+                    v.add(new Variante("ac-2", "comunidade",
+                            "Muito bem avaliado por quem aprovou " + origCol + ", com " + act.attribute() + " em cena."));
+                } else {
+                    v.add(new Variante("ac-1", "pessoa",
+                            act.attribute() + " no elenco" + (origAct != null ? " (como em " + origAct + ")" : "") + " e boa recepção entre pessoas com gosto parecido no Nitrate."));
+                }
             } else if (gen != null) {
                 String genExpr = expressaoGenero(gen.attribute());
-                v.add(new Variante("gc-1", "comunidade",
-                        "Costuma conquistar quem curtiu " + origCol + " e caminha pelo terreno de " + genExpr + "."));
-                v.add(new Variante("gc-2", "genero",
-                        capitalizar(genExpr) + " muito bem recebidos por quem também aprovou " + origCol + "."));
+                if (refForte) {
+                    v.add(new Variante("gc-1", "comunidade",
+                            "Costuma conquistar quem curtiu " + origCol + " e caminha pelo terreno de " + genExpr + "."));
+                    v.add(new Variante("gc-2", "genero",
+                            capitalizar(genExpr) + " muito bem recebidos por quem também aprovou " + origCol + "."));
+                } else {
+                    v.add(new Variante("gc-1", "comunidade",
+                            "Muito bem avaliado por pessoas com gosto parecido no Nitrate, na linha de " + genExpr + "."));
+                }
             }
             if (!v.isEmpty()) return v;
         }
 
-        // 6. Tema/Keyword + Diretor / Ator / CO_LIKED
+        // 6. Tema/Keyword + Diretor / Ator / CO_LIKED (com rastreabilidade estrita de sourceTitles e abertura gramatical)
         if (thm != null && thm.attribute() != null) {
             String tema = thm.attribute();
+            boolean podeAbrir = KeywordTranslator.canOpenSentence(tema);
+            List<String> thmSrcs = titulosLimpos(thm.sourceTitles());
             List<Variante> v = new ArrayList<>();
             if (dir != null) {
-                String dirRef = primeiroTitulo(titulosLimpos(dir.sourceTitles()));
-                String thmRef = primeiroTitulo(titulosLimpos(thm.sourceTitles()));
-                String ref = dirRef != null ? dirRef : thmRef;
-                v.add(new Variante("dt-1", "pessoa",
-                        dir.attribute() + " mergulha em " + tema + (ref != null ? " com a mesma atmosfera envolvente que funcionou tão bem em " + ref + "." : ", um tema que costuma render boas notas no seu diário.")));
-                v.add(new Variante("dt-2", "atmosfera",
-                        capitalizar(tema) + " sob o olhar autoral de " + dir.attribute() + (ref != null ? ", dialogando de perto com o que chamou sua atenção em " + ref + "." : ", combinação bem alinhada ao seu gosto.")));
-                v.add(new Variante("dt-3", "direcao",
-                        "A assinatura de " + dir.attribute() + " aplicada a " + tema + (ref != null ? ", na mesma sintonia que se destacou para você em " + ref + "." : ", seguindo uma linha forte do seu histórico.")));
-                v.add(new Variante("dt-4", "clima",
-                        ref != null
-                                ? "Se " + ref + " te prendeu, vale conferir " + dir.attribute() + " explorando " + tema + " com o mesmo ritmo e densidade."
-                                : "Reúne o estilo marcante de " + dir.attribute() + " aos temas de " + tema + " que funcionam bem no seu perfil."));
+                List<String> dirSrcs = titulosLimpos(dir.sourceTitles());
+                List<String> comuns = intersecaoTitulos(dirSrcs, thmSrcs);
+                String dirRef = primeiroTitulo(dirSrcs);
+                String comumRef = primeiroTitulo(comuns);
+                if (comumRef != null) {
+                    // O filme citado realmente compartilha TANTO o diretor QUANTO o tema
+                    v.add(new Variante("dt-1", "pessoa",
+                            dir.attribute() + " volta a explorar " + tema + ", combinação que funcionou muito bem para você em " + comumRef + "."));
+                    if (podeAbrir) {
+                        v.add(new Variante("dt-2", "atmosfera",
+                                capitalizar(tema) + " sob a direção de " + dir.attribute() + ", dialogando com o que chamou sua atenção em " + comumRef + "."));
+                    }
+                    v.add(new Variante("dt-3", "direcao",
+                            "A assinatura de " + dir.attribute() + " aplicada a " + tema + ", na mesma linha do que se destacou em " + comumRef + "."));
+                    v.add(new Variante("dt-4", "clima",
+                            "Se " + comumRef + " te prendeu, vale conferir " + dir.attribute() + " explorando " + tema + " novamente."));
+                } else if (dirRef != null) {
+                    // O filme citado é do diretor, mas o tema veio de outro filme: não atribuir o tema a dirRef
+                    v.add(new Variante("dt-sep1", "pessoa",
+                            dir.attribute() + " volta à direção em uma história sobre " + tema + " — o mesmo cineasta de " + dirRef + "."));
+                    v.add(new Variante("dt-sep2", "direcao",
+                            "Dirigido por " + dir.attribute() + " (de " + dirRef + "), agora explorando " + tema + "."));
+                    v.add(new Variante("dt-sep3", "clima",
+                            "Mesma direção de " + dir.attribute() + " que você viu em " + dirRef + ", aqui voltada a " + tema + "."));
+                } else {
+                    v.add(new Variante("dt-0", "pessoa",
+                            dir.attribute() + " na direção em uma história sobre " + tema + ", alinhada ao seu perfil."));
+                }
                 return v;
             }
             if (col != null) {
-                String origCol = listarTitulos(titulosLimpos(col.sourceTitles()));
-                v.add(new Variante("ct-1", "descoberta",
-                        capitalizar(tema) + " com forte aprovação entre cinéfilos que também curtiram " + origCol + " no Nitrate."));
-                v.add(new Variante("ct-2", "comunidade",
-                        "Aposta certeira de quem gostou de " + origCol + ", explorando " + tema + " por um caminho fora do óbvio."));
+                boolean refForte = ehCoLikedComReferenciaForte(col);
+                if (refForte) {
+                    String origCol = listarTitulos(titulosLimpos(col.sourceTitles()));
+                    if (podeAbrir) {
+                        v.add(new Variante("ct-1", "descoberta",
+                                capitalizar(tema) + " com boa aprovação entre cinéfilos que também curtiram " + origCol + " no Nitrate."));
+                    }
+                    v.add(new Variante("ct-2", "comunidade",
+                            "Muito bem avaliado por quem gostou de " + origCol + ", explorando " + tema + "."));
+                } else {
+                    // Suporte baixo em CO_LIKED: não citar um filme âncora único como relação direta
+                    v.add(new Variante("ct-c1", "comunidade",
+                            "Muito bem avaliado por pessoas com gosto parecido no Nitrate, em uma história sobre " + tema + "."));
+                    v.add(new Variante("ct-c2", "descoberta",
+                            "Descoberta entre perfis com histórico semelhante ao seu, explorando " + tema + "."));
+                }
                 return v;
             }
             if (act != null) {
-                String origens = listarTitulos(titulosLimpos(combinarTitulos(act.sourceTitles(), thm.sourceTitles())));
-                boolean temOrigens = origens != null && !origens.equals("seu histórico");
-                v.add(new Variante("at-1", "pessoa",
-                        act.attribute() + " em uma trama de " + tema + (temOrigens ? ", ecoando a energia de " + origens + " no seu histórico." : ", terreno alinhado ao seu perfil.")));
-                v.add(new Variante("at-2", "atmosfera",
-                        capitalizar(tema) + " com " + act.attribute() + " no elenco" + (temOrigens ? " — uma combinação bem no clima de " + origens + "." : ", em sintonia com o seu gosto.")));
-                v.add(new Variante("at-3", "elenco",
-                        "Coloca " + act.attribute() + " no centro de uma trama de " + tema + (temOrigens ? " que conversa de perto com " + origens + "." : " alinhada ao seu diário.")));
+                List<String> actSrcs = titulosLimpos(act.sourceTitles());
+                List<String> comuns = intersecaoTitulos(actSrcs, thmSrcs);
+                String actRef = primeiroTitulo(actSrcs);
+                String comumRef = primeiroTitulo(comuns);
+                if (comumRef != null) {
+                    // Só cita o filme como compartilhando ator + tema quando ele está em AMBOS os sourceTitles
+                    v.add(new Variante("at-1", "pessoa",
+                            act.attribute() + " em uma história sobre " + tema + ", próxima do que funcionou em " + comumRef + "."));
+                    if (podeAbrir) {
+                        v.add(new Variante("at-2", "atmosfera",
+                                capitalizar(tema) + " com " + act.attribute() + " no elenco, no clima de " + comumRef + "."));
+                    }
+                    v.add(new Variante("at-3", "elenco",
+                            "Coloca " + act.attribute() + " no centro de uma trama sobre " + tema + ", como em " + comumRef + "."));
+                } else if (actRef != null) {
+                    // Nunca mistura filmes exclusivos do ator com o tema (evita atribuir crime organizado a Coringa)
+                    String thmRef = primeiroTitulo(thmSrcs);
+                    v.add(new Variante("at-sep1", "pessoa",
+                            act.attribute() + " (de " + actRef + ") em uma história sobre " + tema
+                                    + (thmRef != null ? ", tema presente em " + thmRef + "." : ".")));
+                    v.add(new Variante("at-sep2", "elenco",
+                            "Com " + act.attribute() + " no elenco — também em " + actRef + " — em uma trama voltada a " + tema + "."));
+                } else {
+                    v.add(new Variante("at-0", "elenco",
+                            act.attribute() + " em uma trama sobre " + tema + ", alinhada ao seu perfil."));
+                }
                 return v;
             }
         }
@@ -766,33 +964,52 @@ public class RecommendationExplainer {
 
     private List<Variante> variantesComQuestionario(ExplanationFactor principal, String motivoQuiz, Contexto ctx) {
         NivelSinal sinal = ctx.sinalMaisForte(principal.sourceMovieIds());
-        String origens = listarTitulos(principal.sourceTitles());
+        List<String> srcs = titulosLimpos(principal.sourceTitles());
+        boolean temOrigens = !srcs.isEmpty();
+        String origens = listarTitulos(srcs);
         List<Variante> v = new ArrayList<>();
 
         if (principal.type() == ConnectionType.DIRECTOR) {
-            v.add(new Variante("qd-1", "perfil",
-                    "Conversa com sua preferência por " + motivoQuiz + " e ainda traz a direção de " + principal.attribute() + ", como em " + origens + "."));
+            if (temOrigens) {
+                v.add(new Variante("qd-1", "perfil",
+                        "Conversa com sua preferência por " + motivoQuiz + " e ainda traz a direção de " + principal.attribute() + ", como em " + origens + "."));
+            }
             v.add(new Variante("qd-2", "combinacao",
                     "Une o estilo de " + motivoQuiz + " que você marcou no perfil à direção de " + principal.attribute() + "."));
             return v;
         }
         if (principal.type() == ConnectionType.ACTOR) {
-            v.add(new Variante("qa-1", "perfil",
-                    "Alinhado ao seu gosto por " + motivoQuiz + " e conectado a " + origens + " pela presença de " + principal.attribute() + "."));
-            v.add(new Variante("qa-2", "combinacao",
-                    "Combina seu interesse por " + motivoQuiz + " com " + principal.attribute() + " no elenco, como em " + origens + "."));
+            if (temOrigens) {
+                v.add(new Variante("qa-1", "perfil",
+                        "Alinhado ao seu gosto por " + motivoQuiz + " e conectado a " + origens + " pela presença de " + principal.attribute() + "."));
+                v.add(new Variante("qa-2", "combinacao",
+                        "Combina seu interesse por " + motivoQuiz + " com " + principal.attribute() + " no elenco, como em " + origens + "."));
+            } else {
+                v.add(new Variante("qa-0", "combinacao",
+                        "Combina seu interesse por " + motivoQuiz + " com " + principal.attribute() + " no elenco."));
+            }
             return v;
         }
         if (principal.type() == ConnectionType.CO_LIKED && sinal != NivelSinal.ASSISTIU) {
-            v.add(new Variante("qc-1", "perfil",
-                    "Combina com sua preferência por " + motivoQuiz + " e costuma agradar quem também curtiu " + origens + "."));
+            if (ehCoLikedComReferenciaForte(principal)) {
+                v.add(new Variante("qc-1", "perfil",
+                        "Combina com sua preferência por " + motivoQuiz + " e costuma agradar quem também curtiu " + origens + "."));
+            } else {
+                v.add(new Variante("qc-c1", "perfil",
+                        "Combina com sua preferência por " + motivoQuiz + " e é bem avaliado por perfis com gosto parecido com o seu."));
+            }
             return v;
         }
         // Para GENRE, evita duplicar o mesmo gênero do questionário e do grafo
         if (principal.type() == ConnectionType.GENRE
                 && !normalizar(motivoQuiz).contains(normalizar(principal.attribute()))) {
-            v.add(new Variante("qg-1", "perfil",
-                    "Alinhado ao que você marcou sobre " + motivoQuiz + " e próximo de " + origens + " no seu histórico."));
+            if (temOrigens) {
+                v.add(new Variante("qg-1", "perfil",
+                        "Alinhado ao que você marcou sobre " + motivoQuiz + " e próximo de " + origens + " no seu histórico."));
+            } else {
+                v.add(new Variante("qg-0", "perfil",
+                        "Alinhado ao que você marcou sobre " + motivoQuiz + " e voltado a " + expressaoGenero(principal.attribute()) + "."));
+            }
             return v;
         }
         return variantesSimples(principal, ctx);
@@ -806,15 +1023,23 @@ public class RecommendationExplainer {
                                     Deque<String> templatesRecentes,
                                     Deque<String> aberturasRecentes,
                                     Set<String> iniciosUsados) {
-        if (opcoes.size() == 1) {
-            registrarUso(opcoes.get(0), templatesRecentes, aberturasRecentes, iniciosUsados);
-            return opcoes.get(0).texto();
+        List<Variante> candidatas = opcoes;
+        if (opcoes.size() > 1) {
+            List<Variante> curtas = new ArrayList<>(opcoes.size());
+            for (Variante v : opcoes) {
+                if (v.texto().length() <= MAX_TAMANHO_FRASE) curtas.add(v);
+            }
+            if (!curtas.isEmpty()) candidatas = curtas;
         }
-        int base = Math.floorMod(Objects.hashCode(movieId) * 31 + indice * 17, opcoes.size());
+        if (candidatas.size() == 1) {
+            registrarUso(candidatas.get(0), templatesRecentes, aberturasRecentes, iniciosUsados);
+            return candidatas.get(0).texto();
+        }
+        int base = Math.floorMod(Objects.hashCode(movieId) * 31 + indice * 17, candidatas.size());
 
         // 1ª tentativa: evita template repetido, mesma abertura recente E mesmo início textual no lote inteiro
-        for (int passo = 0; passo < opcoes.size(); passo++) {
-            Variante cand = opcoes.get((base + passo) % opcoes.size());
+        for (int passo = 0; passo < candidatas.size(); passo++) {
+            Variante cand = candidatas.get((base + passo) % candidatas.size());
             String inicio = chaveInicio(cand.texto());
             boolean inicioRepetido = iniciosUsados != null && inicio != null && iniciosUsados.contains(inicio);
             if (!templatesRecentes.contains(cand.id()) && !aberturasRecentes.contains(cand.abertura()) && !inicioRepetido) {
@@ -823,27 +1048,27 @@ public class RecommendationExplainer {
             }
         }
         // 2ª tentativa: evita template repetido e abertura recente
-        for (int passo = 0; passo < opcoes.size(); passo++) {
-            Variante cand = opcoes.get((base + passo) % opcoes.size());
+        for (int passo = 0; passo < candidatas.size(); passo++) {
+            Variante cand = candidatas.get((base + passo) % candidatas.size());
             if (!templatesRecentes.contains(cand.id()) && !aberturasRecentes.contains(cand.abertura())) {
                 registrarUso(cand, templatesRecentes, aberturasRecentes, iniciosUsados);
                 return cand.texto();
             }
         }
         // 3ª tentativa: evita ao menos repetir o mesmo template no lote
-        for (int passo = 0; passo < opcoes.size(); passo++) {
-            Variante cand = opcoes.get((base + passo) % opcoes.size());
+        for (int passo = 0; passo < candidatas.size(); passo++) {
+            Variante cand = candidatas.get((base + passo) % candidatas.size());
             if (!templatesRecentes.contains(cand.id())) {
                 registrarUso(cand, templatesRecentes, aberturasRecentes, iniciosUsados);
                 return cand.texto();
             }
         }
         // 4ª tentativa: escolhe o template menos recentemente usado
-        Variante menosRecente = opcoes.get(base);
+        Variante menosRecente = candidatas.get(base);
         int piorRecencia = Integer.MAX_VALUE;
         List<String> ordemUso = new ArrayList<>(templatesRecentes);
-        for (int passo = 0; passo < opcoes.size(); passo++) {
-            Variante cand = opcoes.get((base + passo) % opcoes.size());
+        for (int passo = 0; passo < candidatas.size(); passo++) {
+            Variante cand = candidatas.get((base + passo) % candidatas.size());
             int pos = ordemUso.lastIndexOf(cand.id());
             if (pos < piorRecencia) {
                 piorRecencia = pos;
@@ -944,6 +1169,36 @@ public class RecommendationExplainer {
 
     private static String primeiroTitulo(List<String> titulos) {
         return (titulos == null || titulos.isEmpty()) ? null : titulos.get(0);
+    }
+
+    private static String primeiroTituloFora(List<String> titulos, List<String> excluir) {
+        if (titulos == null || titulos.isEmpty()) return null;
+        for (String t : titulos) {
+            if (excluir == null || !excluir.contains(t)) return t;
+        }
+        return null;
+    }
+
+    private static NivelSinal sinalDoTitulo(ExplanationFactor f, String titulo, Contexto ctx) {
+        if (f == null || titulo == null || f.sourceMovieIds() == null || f.sourceTitles() == null) {
+            return NivelSinal.AVALIOU_BEM;
+        }
+        String alvo = normalizar(titulo);
+        int limit = Math.min(f.sourceMovieIds().size(), f.sourceTitles().size());
+        for (int i = 0; i < limit; i++) {
+            String t = f.sourceTitles().get(i);
+            if (t != null && normalizar(t).equals(alvo)) {
+                return ctx.sinalMaisForte(List.of(f.sourceMovieIds().get(i)));
+            }
+        }
+        return NivelSinal.AVALIOU_BEM;
+    }
+
+    private static String comSufixoSeCaber(String base, String sufixo) {
+        if (sufixo == null || sufixo.isEmpty()) return base + ".";
+        return (base.length() + sufixo.length() + 1 <= MAX_TAMANHO_FRASE)
+                ? base + sufixo + "."
+                : base + ".";
     }
 
     private static String listarTitulos(List<String> titulos) {

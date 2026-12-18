@@ -35,6 +35,31 @@ public final class KeywordTranslator {
             "1970s", "1980s", "1990s", "2000s", "2010s", "2020s", "1960s", "1950s", "20th century"
     );
 
+    /**
+     * Keywords válidas para o cálculo interno de similaridade (não alteram o ranking),
+     * mas genéricas ou vagas demais para serem exibidas como justificativa ao usuário.
+     */
+    private static final Set<String> VAGUE_FOR_EXPLANATION = Set.of(
+            "philosophical", "existentialism", "slow burn", "ambition", "identity",
+            "greed", "guilt", "redemption", "loneliness", "isolation", "moral dilemma",
+            "studio ghibli", "anti hero"
+    );
+
+    /**
+     * Traduções em pt-BR que são substantivos abstratos soltos e NÃO devem abrir uma frase
+     * sozinhos (ex.: evitar "Obsessão com Ryan Gosling no elenco...").
+     */
+    private static final Set<String> ABSTRACT_NOUN_PHRASES = Set.of(
+            "obsessão", "traição", "vingança", "solidão", "isolamento", "redenção",
+            "espionagem", "sobrevivência", "conspirações", "investigação", "investigação policial",
+            "investigação criminal", "paranoia e tensão psicológica", "culpa e redenção",
+            "ambição extrema", "ganância e poder", "corrupção e poder", "corrupção policial",
+            "infiltração policial", "luto e superação", "ocultismo", "possessão e ocultismo",
+            "mitologia", "máfia", "máfia e crime organizado", "crime organizado",
+            "sátira social", "crítica social", "crítica ao capitalismo", "desigualdade social",
+            "conflito de classes", "sequestros e tensão", "humor ácido", "body horror"
+    );
+
     /** Tradução de keywords cinematográficas de alto sinal para frases naturais em português. */
     private static final Map<String, String> PT_BR = Map.ofEntries(
             // Crime, suspense e investigação
@@ -128,8 +153,15 @@ public final class KeywordTranslator {
             Map.entry("multiverse", "multiverso"),
             Map.entry("space", "exploração espacial"),
             Map.entry("space travel", "exploração espacial"),
+            Map.entry("space race", "corrida espacial"),
+            Map.entry("moon landing", "missão à Lua"),
+            Map.entry("moon", "missão à Lua"),
+            Map.entry("apollo 11", "missão Apollo 11"),
+            Map.entry("nasa", "missões espaciais"),
             Map.entry("outer space", "espaço sideral"),
             Map.entry("astronaut", "missões espaciais"),
+            Map.entry("biography", "dramas biográficos"),
+            Map.entry("biopic", "dramas biográficos"),
             Map.entry("alien", "contato alienígena"),
             Map.entry("first contact", "primeiro contato"),
             Map.entry("extraterrestrial", "vida extraterrestre"),
@@ -139,6 +171,14 @@ public final class KeywordTranslator {
             Map.entry("virtual reality", "realidade virtual"),
             Map.entry("sci-fi", "ficção científica"),
             Map.entry("survival", "sobrevivência"),
+            Map.entry("nature", "conflito entre natureza e humanidade"),
+            Map.entry("environment", "defesa da natureza"),
+            Map.entry("environmentalism", "defesa da natureza"),
+            Map.entry("deforestation", "desmatamento e natureza"),
+            Map.entry("ecology", "equilíbrio ambiental"),
+            Map.entry("spirit", "espíritos e fantasia"),
+            Map.entry("forest spirit", "espíritos da floresta"),
+            Map.entry("curse", "maldições e fantasia"),
             Map.entry("expedition", "grandes expedições"),
             Map.entry("treasure hunt", "caça ao tesouro"),
             Map.entry("magic", "magia e fantasia"),
@@ -198,11 +238,22 @@ public final class KeywordTranslator {
 
     /**
      * Traduz a keyword para uma expressão natural em português, ou retorna null se não estiver
-     * mapeada (evitando vazar texto cru em inglês nas justificativas).
+     * mapeada ou se for vaga demais para justificar uma recomendação ao usuário.
      */
     public static String translateForExplanation(String keyword) {
         if (isNoise(keyword)) return null;
-        return PT_BR.get(normalize(keyword));
+        String norm = normalize(keyword);
+        if (VAGUE_FOR_EXPLANATION.contains(norm)) return null;
+        return PT_BR.get(norm);
+    }
+
+    /**
+     * Indica se a expressão traduzida pode abrir uma frase sozinha com naturalidade
+     * (ex.: "dramas policiais" sim; "obsessão" ou "traição" não).
+     */
+    public static boolean canOpenSentence(String translatedPhrase) {
+        if (translatedPhrase == null || translatedPhrase.isBlank()) return false;
+        return !ABSTRACT_NOUN_PHRASES.contains(normalize(translatedPhrase));
     }
 
     private static String normalize(String s) {
