@@ -2,6 +2,7 @@ package com.lucasbarros.nitrate.services;
 
 import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.dto.MovieBackdropsDTO;
+import com.lucasbarros.nitrate.dto.MovieSceneDTO;
 import com.lucasbarros.nitrate.dto.ProfileCoverRequestDTO;
 import com.lucasbarros.nitrate.dto.SeriesSearchResultDTO;
 import com.lucasbarros.nitrate.dto.UserProfileDTO;
@@ -16,12 +17,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.HttpClientErrorException;
 
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalLong;
 import java.util.stream.Stream;
 
 /** O fundo do topo do perfil: uma cena de qualquer filme do TMDB, escolhida pela própria pessoa. */
@@ -39,6 +46,48 @@ public class ProfileCoverService {
     private final Map<Long, CenasEmCache> cache = CacheLimitado.novo(VALIDADE);
 
     private record CenasEmCache(MovieBackdropsDTO cenas, Instant em) {}
+
+    // a cena de fundo automática: mais demorada de achar (confere o tamanho dos arquivos), então à parte
+    private final Map<Long, CenaEmCache> cacheCena = CacheLimitado.novo(VALIDADE);
+    private record CenaEmCache(MovieSceneDTO cena, Instant em) {}
+    private final HttpClient cdn = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+    private static final String ORIGINAL = "https://image.tmdb.org/t/p/original";
+
+    /** a cena de fundo de um filme quando ninguém escolheu (ver CenaDeFundo) */
+    public MovieSceneDTO cena(Long tmdbId) {
+        CenaEmCache emCache = cacheCena.get(tmdbId);
+        if (emCache != null && emCache.em().plus(VALIDADE).isAfter(Instant.now())) {
+            return emCache.cena();
+        }
+        TmdbMovieDetailDTO detalhe;
+        try {
+            detalhe = tmdbClient.buscarDetalhesComImagens(tmdbId);
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new ResourceNotFoundException("Filme não encontrado no TMDB. Id: " + tmdbId);
+        }
+        String caminho = CenaDeFundo.escolher(detalhe.getImages(), detalhe.getBackdropPath(), this::tamanhoNoCdn).orElse(null);
+        MovieSceneDTO resultado = new MovieSceneDTO(tmdbId, caminho);
+        cacheCena.put(tmdbId, new CenaEmCache(resultado, Instant.now()));
+        return resultado;
+    }
+
+    /** o tamanho do arquivo original no CDN do TMDB, por um HEAD; vazio se falhar */
+    private OptionalLong tamanhoNoCdn(String caminho) {
+        try {
+            HttpRequest pedido = HttpRequest.newBuilder(URI.create(ORIGINAL + caminho))
+                    .method("HEAD", HttpRequest.BodyPublishers.noBody())
+                    .timeout(Duration.ofSeconds(3))
+                    .build();
+            HttpResponse<Void> resposta = cdn.send(pedido, HttpResponse.BodyHandlers.discarding());
+            if (resposta.statusCode() != 200) return OptionalLong.empty();
+            return resposta.headers().firstValueAsLong("Content-Length");
+        } catch (IOException e) {
+            return OptionalLong.empty();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return OptionalLong.empty();
+        }
+    }
 
     /** as cenas do filme, das sem texto e mais votadas para as outras */
     public MovieBackdropsDTO cenas(Long tmdbId) {

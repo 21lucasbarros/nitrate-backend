@@ -28,6 +28,8 @@ public class TmdbMovieImagesDTO {
         private String language;
         @JsonProperty("vote_average")
         private Double voteAverage;
+        @JsonProperty("vote_count")
+        private Integer voteCount;
 
         public String getFilePath() { return filePath; }
         public void setFilePath(String filePath) { this.filePath = filePath; }
@@ -39,5 +41,7 @@ public class TmdbMovieImagesDTO {
         public void setLanguage(String language) { this.language = language; }
         public Double getVoteAverage() { return voteAverage; }
         public void setVoteAverage(Double voteAverage) { this.voteAverage = voteAverage; }
+        public int getVoteCount() { return voteCount == null ? 0 : voteCount; }
+        public void setVoteCount(Integer voteCount) { this.voteCount = voteCount; }
     }
 }

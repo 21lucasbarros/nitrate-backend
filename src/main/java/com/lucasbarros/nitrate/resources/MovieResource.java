@@ -3,6 +3,7 @@ package com.lucasbarros.nitrate.resources;
 import com.lucasbarros.nitrate.dto.DiscoveryResponseDTO;
 import com.lucasbarros.nitrate.dto.MovieBackdropsDTO;
 import com.lucasbarros.nitrate.dto.MovieCreditsDTO;
+import com.lucasbarros.nitrate.dto.MovieSceneDTO;
 import com.lucasbarros.nitrate.dto.MovieDTO;
 import com.lucasbarros.nitrate.dto.PostersDTO;
 import com.lucasbarros.nitrate.dto.MovieSearchResultDTO;
@@ -118,6 +119,12 @@ public class MovieResource {
     @GetMapping(value = "/tmdb/{tmdbId}/backdrops")
     public MovieBackdropsDTO cenas(@PathVariable Long tmdbId) {
         return profileCoverService.cenas(tmdbId);
+    }
+
+    /** a cena de fundo automática de um filme do TMDB (o topo da página de uma pessoa) */
+    @GetMapping(value = "/tmdb/{tmdbId}/scene")
+    public MovieSceneDTO cena(@PathVariable Long tmdbId) {
+        return profileCoverService.cena(tmdbId);
     }
 
     /** pôsteres do filme no TMDB, para escolher o que aparece nas reviews de quem registrou */
