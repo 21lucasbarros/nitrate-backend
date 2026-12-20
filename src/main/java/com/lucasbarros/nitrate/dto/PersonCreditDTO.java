@@ -22,6 +22,7 @@ public class PersonCreditDTO {
     private String releaseDate; // yyyy-mm-dd, para ordenar por lançamento
     private String posterPath;
     private String role; // personagem (elenco) ou função (equipe)
+    private Integer billing; // só no elenco: posição nos créditos (0 = protagonista); null na equipe
     private Double tmdbRating; // 0 a 10; null com poucos votos
     private int tmdbVotes;
     private Double nitrateRating; // média de 0,5 a 5 das notas no Nitrate; null se ninguém deu nota
@@ -46,6 +47,7 @@ public class PersonCreditDTO {
         this.title = credito.getTitle();
         this.posterPath = credito.getPosterPath();
         this.role = credito.getCharacter() != null ? credito.getCharacter() : credito.getJob();
+        this.billing = credito.getOrder();
         String data = credito.getReleaseDate();
         this.releaseDate = data == null || data.isEmpty() ? null : data;
         this.releaseYear = data != null && data.length() >= 4 ? Integer.valueOf(data.substring(0, 4)) : null;
@@ -73,6 +75,7 @@ public class PersonCreditDTO {
     public String getReleaseDate() { return releaseDate; }
     public String getPosterPath() { return posterPath; }
     public String getRole() { return role; }
+    public Integer getBilling() { return billing; }
     public Double getTmdbRating() { return tmdbRating; }
     public int getTmdbVotes() { return tmdbVotes; }
     public Double getNitrateRating() { return nitrateRating; }

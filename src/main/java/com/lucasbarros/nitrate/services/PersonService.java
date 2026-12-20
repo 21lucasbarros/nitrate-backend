@@ -60,18 +60,28 @@ public class PersonService {
         }
 
         /**
-         * Os que contam no progresso e na conquista: só os já lançados (filme anunciado não dá para
-         * ter visto) e sem documentários, shows e clipes (ficam numa aba à parte e não são obrigatórios)
+         * Quem dirige é cobrado pelo que dirigiu, e quem atua, por onde atuou: as pontas do Tarantino
+         * como ator não entram na filmografia dele. O departamento do TMDB nem sempre ajuda (James Gunn
+         * está como "Writing"): fora de "Acting", quem dirigiu algum filme conta como diretor.
+         * A mesma regra decide a primeira aba da página.
+         */
+        public boolean ehDiretor() {
+            String departamento = pessoa.getKnownForDepartment();
+            return "Directing".equals(departamento) || (!"Acting".equals(departamento) && !dirigidos.isEmpty());
+        }
+
+        /**
+         * Os que contam no progresso e na conquista: os do ofício principal, só os já lançados (filme
+         * anunciado não dá para ter visto) e sem documentários, shows e clipes (ficam numa aba à parte
+         * e não são obrigatórios)
          */
         public Set<Long> lancados() {
             String hoje = LocalDate.now().toString();
             Set<Long> ids = new LinkedHashSet<>();
-            for (List<TmdbPersonCreditDTO> creditos : List.of(dirigidos, atuados)) {
-                for (TmdbPersonCreditDTO c : creditos) {
-                    if (PersonCreditDTO.ehDocumentario(c.getGenreIds())) continue;
-                    String data = c.getReleaseDate();
-                    if (data != null && !data.isEmpty() && data.compareTo(hoje) <= 0) ids.add(c.getId());
-                }
+            for (TmdbPersonCreditDTO c : ehDiretor() ? dirigidos : atuados) {
+                if (PersonCreditDTO.ehDocumentario(c.getGenreIds())) continue;
+                String data = c.getReleaseDate();
+                if (data != null && !data.isEmpty() && data.compareTo(hoje) <= 0) ids.add(c.getId());
             }
             return ids;
         }
