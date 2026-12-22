@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Estágio 1 em produção: recuperação multi-canal diretamente sobre PostgreSQL indexado
@@ -64,6 +65,10 @@ public class PostgresCandidateSource implements CandidateSource {
             .expireAfterWrite(Duration.ofHours(6))
             .build();
 
+    // Métrica de tráfego: quantas features saíram do cache e quantas foram lidas do banco (desde o boot)
+    private final AtomicLong featuresDoCache = new AtomicLong();
+    private final AtomicLong featuresDoBanco = new AtomicLong();
+
     private volatile Map<String, Double> cachedGenreIdf = Map.of();
     private volatile Instant genreIdfLoadedAt = Instant.EPOCH;
     private volatile int cachedActiveUsers = 0;
@@ -79,6 +84,17 @@ public class PostgresCandidateSource implements CandidateSource {
 
     public void evictAllMovies() {
         movieCache.invalidateAll();
+    }
+
+    /** Contagem acumulada desde o boot; quem mede uma etapa compara duas leituras. */
+    public record ContagemDeFeatures(long doCache, long doBanco) {
+        public ContagemDeFeatures desde(ContagemDeFeatures antes) {
+            return new ContagemDeFeatures(doCache - antes.doCache, doBanco - antes.doBanco);
+        }
+    }
+
+    public ContagemDeFeatures contagemDeFeatures() {
+        return new ContagemDeFeatures(featuresDoCache.get(), featuresDoBanco.get());
     }
 
     @Override
@@ -140,6 +156,8 @@ public class PostgresCandidateSource implements CandidateSource {
             if (cached != null) result.put(id, cached);
             else missing.add(id);
         }
+        featuresDoCache.addAndGet(result.size());
+        featuresDoBanco.addAndGet(missing.size());
         if (missing.isEmpty()) return result;
 
         // Carrega em lotes de até 500 IDs para manter queries rápidas e planos de execução limpos

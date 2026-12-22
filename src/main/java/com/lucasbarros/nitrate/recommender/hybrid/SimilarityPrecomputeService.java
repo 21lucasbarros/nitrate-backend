@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Jobs de pré-processamento offline/incremental da arquitetura híbrida:
  * 1. Backfill SQL instantâneo de quality_prior (sem chamar TMDB);
  * 2. Pré-cálculo batch de similaridade colaborativa Item-Item (Adjusted Cosine sobre notas centralizadas por usuário);
- * 3. Pré-cálculo incremental de similaridade de conteúdo (Top-30 via features esparsas, sem scan de Drama);
+ * 3. Pré-cálculo incremental de similaridade de conteúdo só das sementes (Top-30 via features esparsas, sem scan de Drama);
  * 4. Backfill priorizado de metadados do TMDB (vote_count, popularity, idioma, duração, keywords, tmdb_id de pessoas).
  */
 @Service
@@ -282,27 +282,63 @@ public class SimilarityPrecomputeService {
     }
 
     /**
-     * Pré-computa similaridade de conteúdo (channel=1, Top-30) de forma incremental para filmes
-     * marcados com sim_dirty=true, priorizando filmes que aparecem em reviews/favoritos/watchlists.
+     * Sementes sujas: filmes que podem virar âncora e ainda não têm os vizinhos de conteúdo calculados.
+     * O canal 1 só é lido com WHERE movie_id IN (:anchors) (PostgresCandidateSource.fetchPrecomputedBothChannels),
+     * e as âncoras saem só de reviews, Top 5 favoritos e sementes do questionário (UserTasteProfile.build);
+     * a watchlist não vira âncora. Prioridade: review, depois favorito, depois questionário.
+     */
+    static final String SEMENTES_SUJAS_SQL = """
+            WITH sementes AS (
+                SELECT movie_id, 0 AS prioridade FROM tb_review
+                UNION ALL
+                SELECT movie_id, 1 FROM tb_favorite_film
+                UNION ALL
+                SELECT movie_id, 2 FROM tb_taste_seed WHERE movie_id IS NOT NULL
+            )
+            SELECT m.id
+            FROM tb_movie m
+            JOIN (SELECT movie_id, min(prioridade) AS prioridade FROM sementes GROUP BY movie_id) s
+              ON s.movie_id = m.id
+            WHERE m.sim_dirty = true
+            ORDER BY s.prioridade, COALESCE(m.quality_prior, 0.5) DESC, m.id
+            LIMIT :lim
+            """;
+
+    // parte das sementes (poucas) e não dos sujos (centenas de milhares)
+    static final String CONTAR_SEMENTES_SUJAS_SQL = """
+            SELECT count(*)
+            FROM tb_movie m
+            JOIN (SELECT movie_id FROM tb_review
+                  UNION
+                  SELECT movie_id FROM tb_favorite_film
+                  UNION
+                  SELECT movie_id FROM tb_taste_seed WHERE movie_id IS NOT NULL) s
+              ON s.movie_id = m.id
+            WHERE m.sim_dirty = true
+            """;
+
+    /**
+     * Pré-computa similaridade de conteúdo (channel=1, Top-30) só para as sementes marcadas com
+     * sim_dirty=true. Os filmes que nunca viram âncora ficam sujos e sem cálculo: nada os lê. Um filme
+     * que vira semente (review, favorito ou questionário) e ainda está sujo entra no próximo ciclo.
+     * Filme já processado não é recalculado.
+     *
+     * Limitação conhecida: POST /recommendations aceita likedMovieIds quaisquer como âncoras; um filme
+     * enviado ali que não seja semente pode não ter linhas no canal 1 e perde só esses candidatos
+     * pré-computados (a similaridade estrutural e os outros canais continuam). O fluxo principal,
+     * /users/me/recommendations, usa só sementes.
      */
     public PrecomputeResult precomputeContentSimilarity(int batchLimit) {
         long start = System.currentTimeMillis();
         int lim = Math.max(1, Math.min(batchLimit, 5000));
 
-        // Prioriza filmes avaliados/salvos por usuários, depois maior qualidade bayesiana
-        List<Long> dirtyIds = jdbc.queryForList("""
-                SELECT m.id
-                FROM tb_movie m
-                WHERE m.sim_dirty = true
-                ORDER BY (CASE WHEN EXISTS (SELECT 1 FROM tb_review r WHERE r.movie_id = m.id) THEN 0 ELSE 1 END),
-                         COALESCE(m.quality_prior, 0.5) DESC,
-                         m.id
-                LIMIT :lim
-                """, new MapSqlParameterSource("lim", lim), Long.class);
+        List<Long> dirtyIds = jdbc.queryForList(SEMENTES_SUJAS_SQL, new MapSqlParameterSource("lim", lim), Long.class);
 
         if (dirtyIds.isEmpty()) {
+            log.info("Conteúdo pré-computado: nenhuma semente suja.");
             return new PrecomputeResult(0, 0, System.currentTimeMillis() - start);
         }
+        PostgresCandidateSource.ContagemDeFeatures featuresAntes = candidateSource.contagemDeFeatures();
 
         Map<String, Double> genreIdf = candidateSource.genreIdf();
         Map<Long, MovieFeatures> dirtyFeatures = candidateSource.loadMovieFeatures(dirtyIds);
@@ -344,8 +380,22 @@ public class SimilarityPrecomputeService {
         });
 
         long elapsed = System.currentTimeMillis() - start;
-        log.info("Conteúdo pré-computado: {} filmes, {} arestas Top-K em {} ms.", dirtyIds.size(), upsertRows.size(), elapsed);
+        // features lidas do banco é o que pesa na transferência; inclui o que a home pedir em paralelo
+        PostgresCandidateSource.ContagemDeFeatures features = candidateSource.contagemDeFeatures().desde(featuresAntes);
+        Long restantes = contarSementesSujas();
+        log.info("Conteúdo pré-computado: {} sementes, {} arestas Top-K em {} ms; features {} do banco e {} do cache; sementes sujas restantes: {}.",
+                dirtyIds.size(), upsertRows.size(), elapsed, features.doBanco(), features.doCache(), restantes);
         return new PrecomputeResult(dirtyIds.size(), upsertRows.size(), elapsed);
+    }
+
+    /** só para o log: uma falha aqui não pode derrubar o resto do ciclo */
+    private Long contarSementesSujas() {
+        try {
+            return jdbc.getJdbcTemplate().queryForObject(CONTAR_SEMENTES_SUJAS_SQL, Long.class);
+        } catch (RuntimeException e) {
+            log.warn("Não deu para contar as sementes sujas: {}", e.getMessage());
+            return null;
+        }
     }
 
     private Set<Long> findSparseContentNeighbors(MovieFeatures mf) {
