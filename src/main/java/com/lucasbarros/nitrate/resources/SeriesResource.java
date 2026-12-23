@@ -86,10 +86,11 @@ public class SeriesResource {
         return seriesService.maisBemAvaliadas();
     }
 
-    // abre uma série do TMDB: importa pro banco na primeira vez e devolve a série local
+    // abre uma série do TMDB: importa pro banco na primeira vez (com os limites de /movies/tmdb/{id})
+    // e devolve a série local
     @GetMapping("/tmdb/{tmdbId}")
     public SeriesDTO obterPorTmdbId(@PathVariable Long tmdbId) {
-        return seriesService.buscarPorId(seriesService.obterOuImportarId(tmdbId));
+        return seriesService.buscarPorId(seriesService.obterOuImportarIdParaVisita(tmdbId));
     }
 
     // a série do TMDB só se já estiver no catálogo (404 se não), como /movies/lookup/tmdb/{tmdbId}

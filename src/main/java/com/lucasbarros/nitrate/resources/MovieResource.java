@@ -108,10 +108,11 @@ public class MovieResource {
         return movieService.pesquisar(Normalizer.normalize(q, Normalizer.Form.NFC));
     }
 
-    // abre um filme do TMDB: importa pro banco na primeira vez e devolve o filme local
+    // abre um filme do TMDB: importa pro banco na primeira vez (dentro do limite da conta ou do
+    // orçamento sem login; 429 IMPORTACAO_LIMITADA fora dele) e devolve o filme local
     @GetMapping(value = "/tmdb/{tmdbId}")
     public MovieDTO obterPorTmdbId(@PathVariable Long tmdbId) {
-        Long id = movieService.obterOuImportarId(tmdbId);
+        Long id = movieService.obterOuImportarIdParaVisita(tmdbId);
         return movieService.buscarPorId(id);
     }
 

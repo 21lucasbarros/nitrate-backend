@@ -10,6 +10,7 @@ import com.lucasbarros.nitrate.entities.Movie;
 import com.lucasbarros.nitrate.entities.Review;
 import com.lucasbarros.nitrate.repositories.MovieRepository;
 import com.lucasbarros.nitrate.repositories.ReviewRepository;
+import com.lucasbarros.nitrate.services.exceptions.OrcamentoTmdbEsgotadoException;
 import com.lucasbarros.nitrate.services.exceptions.ResourceNotFoundException;
 import com.lucasbarros.nitrate.tmdb.TmdbClient;
 import com.lucasbarros.nitrate.tmdb.TmdbImportService;
@@ -70,6 +71,9 @@ public class MovieService {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private LimiteImportacaoVisita limiteImportacaoVisita;
 
     /** os filmes que mais gente registrou nos últimos dias; com pouca atividade recente, de todos os tempos */
     @Transactional(readOnly = true)
@@ -190,6 +194,30 @@ public class MovieService {
     // filme novo não invalida o grafo: ele entra na próxima montagem (ver MovieGraphCache)
     public Long obterOuImportarId(Long tmdbId) {
         return importacao.executar(tmdbId, () -> tmdbImportService.obterOuImportar(tmdbId).getId());
+    }
+
+    /**
+     * Como obterOuImportarId, mas para quem abre o filme (GET /movies/tmdb/{id}): filme novo só é
+     * importado dentro do limite da conta ou do orçamento dos visitantes sem login (LimiteImportacaoVisita).
+     * Filme que já está no banco não gasta nada; bloqueado, não chama o TMDB nem grava.
+     */
+    public Long obterOuImportarIdParaVisita(Long tmdbId) {
+        Long existente = movieRepository.findByTmdbId(tmdbId).map(Movie::getId).orElse(null);
+        if (existente != null) return existente;
+        return importacao.executar(tmdbId, () -> {
+            // quem esperou a trava pode encontrar o filme importado pela outra requisição: sem gastar o limite
+            Long importado = movieRepository.findByTmdbId(tmdbId).map(Movie::getId).orElse(null);
+            if (importado != null) return importado;
+            LimiteImportacaoVisita.Autorizacao autorizacao = limiteImportacaoVisita.autorizar();
+            try {
+                return tmdbImportService.obterOuImportar(tmdbId).getId();
+            } catch (OrcamentoTmdbEsgotadoException e) {
+                // a chamada nem saiu para o TMDB: a vaga volta. Qualquer outra falha (404, adulto,
+                // erro ao gravar) já gastou a chamada e fica contada
+                autorizacao.devolver();
+                throw e;
+            }
+        });
     }
 
     @Transactional(readOnly = true)

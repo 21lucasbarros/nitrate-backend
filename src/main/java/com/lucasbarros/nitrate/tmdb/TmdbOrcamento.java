@@ -1,6 +1,6 @@
 package com.lucasbarros.nitrate.tmdb;
 
-import com.lucasbarros.nitrate.services.exceptions.ServicoIndisponivelException;
+import com.lucasbarros.nitrate.services.exceptions.OrcamentoTmdbEsgotadoException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -44,7 +44,7 @@ public class TmdbOrcamento {
             fichas = Math.min(porMinuto, fichas + (agora - ultimaRecarga) * porMinuto / 60_000.0);
             ultimaRecarga = agora;
             if (fichas < 1) {
-                throw new ServicoIndisponivelException("O catálogo está recebendo muitas consultas agora. Tente de novo em instantes.");
+                throw new OrcamentoTmdbEsgotadoException("O catálogo está recebendo muitas consultas agora. Tente de novo em instantes.");
             }
             fichas -= 1;
         } finally {

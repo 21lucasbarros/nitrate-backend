@@ -2,6 +2,7 @@ package com.lucasbarros.nitrate.resources.exceptions;
 
 import com.lucasbarros.nitrate.services.exceptions.ConflictException;
 import com.lucasbarros.nitrate.services.exceptions.EmailNaoVerificadoException;
+import com.lucasbarros.nitrate.services.exceptions.ImportacaoLimitadaException;
 import com.lucasbarros.nitrate.services.exceptions.ServicoIndisponivelException;
 import com.lucasbarros.nitrate.services.exceptions.ValidacaoException;
 import com.lucasbarros.nitrate.services.exceptions.ForbiddenException;
@@ -88,6 +89,19 @@ public class ResourceExceptionHandler {
         erro.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
         erro.setError("Muitas tentativas");
         erro.setMessage(e.getMessage());
+        erro.setPath(request.getRequestURI());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(erro);
+    }
+
+    // a ponte do front mostra "entre na sua conta" (sem login) ou "tente mais tarde", e não um erro genérico
+    @ExceptionHandler(ImportacaoLimitadaException.class)
+    public ResponseEntity<StandardError> importacaoLimitada(ImportacaoLimitadaException e, HttpServletRequest request) {
+        StandardError erro = new StandardError();
+        erro.setTimestamp(Instant.now());
+        erro.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+        erro.setError("Muitas importações");
+        erro.setMessage(e.getMessage());
+        erro.setCode("IMPORTACAO_LIMITADA");
         erro.setPath(request.getRequestURI());
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(erro);
     }

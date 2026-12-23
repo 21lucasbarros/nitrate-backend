@@ -12,6 +12,7 @@ import com.lucasbarros.nitrate.entities.Series;
 import com.lucasbarros.nitrate.entities.SeriesReview;
 import com.lucasbarros.nitrate.repositories.SeriesRepository;
 import com.lucasbarros.nitrate.repositories.SeriesReviewRepository;
+import com.lucasbarros.nitrate.services.exceptions.OrcamentoTmdbEsgotadoException;
 import com.lucasbarros.nitrate.services.exceptions.ResourceNotFoundException;
 import com.lucasbarros.nitrate.tmdb.TmdbClient;
 import com.lucasbarros.nitrate.tmdb.TmdbImportService;
@@ -69,6 +70,7 @@ public class SeriesService {
     @Autowired private PersonSlugService personSlugService;
     @Autowired private TitulosAlternativos titulosAlternativos;
     @Autowired private EntityManager entityManager;
+    @Autowired private LimiteImportacaoVisita limiteImportacaoVisita;
 
     // mesma ideia dos filmes: duas aberturas simultâneas da mesma série não importam em dobro
     private final TravaPorChave<Long> importacao = new TravaPorChave<>();
@@ -202,18 +204,41 @@ public class SeriesService {
     public Long obterOuImportarId(Long tmdbId) {
         return importacao.executar(tmdbId, () -> {
             Series serie = seriesRepository.findByTmdbId(tmdbId).orElse(null);
-            if (serie == null) {
-                TmdbTvDetailDTO detalhe = buscarNoTmdb(tmdbId);
-                // conteúdo adulto não entra no catálogo (a busca já pede include_adult=false)
-                if (detalhe.isAdult()) throw new ResourceNotFoundException("Série não encontrada no TMDB. Id: " + tmdbId);
-                serie = new Series();
-                serie.setTmdbId(tmdbId);
-                preencher(serie, detalhe);
-                serie.setSlug(MovieSlugService.livre(slugBase(serie), seriesRepository::existsBySlug));
-                serie = seriesRepository.save(serie);
-            }
-            return serie.getId();
+            return serie != null ? serie.getId() : importar(tmdbId);
         });
+    }
+
+    /**
+     * Como obterOuImportarId, mas para quem abre a série (GET /series/tmdb/{id}): série nova só é
+     * importada dentro do limite da conta ou do orçamento dos visitantes sem login, como nos filmes
+     * (MovieService.obterOuImportarIdParaVisita). Série que já está no banco não gasta nada.
+     */
+    public Long obterOuImportarIdParaVisita(Long tmdbId) {
+        Long existente = seriesRepository.findByTmdbId(tmdbId).map(Series::getId).orElse(null);
+        if (existente != null) return existente;
+        return importacao.executar(tmdbId, () -> {
+            Long importada = seriesRepository.findByTmdbId(tmdbId).map(Series::getId).orElse(null);
+            if (importada != null) return importada;
+            LimiteImportacaoVisita.Autorizacao autorizacao = limiteImportacaoVisita.autorizar();
+            try {
+                return importar(tmdbId);
+            } catch (OrcamentoTmdbEsgotadoException e) {
+                autorizacao.devolver(); // a chamada nem saiu para o TMDB
+                throw e;
+            }
+        });
+    }
+
+    // chamado dentro da trava da série, depois de conferir que ela não está no banco
+    private Long importar(Long tmdbId) {
+        TmdbTvDetailDTO detalhe = buscarNoTmdb(tmdbId);
+        // conteúdo adulto não entra no catálogo (a busca já pede include_adult=false)
+        if (detalhe.isAdult()) throw new ResourceNotFoundException("Série não encontrada no TMDB. Id: " + tmdbId);
+        Series serie = new Series();
+        serie.setTmdbId(tmdbId);
+        preencher(serie, detalhe);
+        serie.setSlug(MovieSlugService.livre(slugBase(serie), seriesRepository::existsBySlug));
+        return seriesRepository.save(serie).getId();
     }
 
     private TmdbTvDetailDTO buscarNoTmdb(Long tmdbId) {
