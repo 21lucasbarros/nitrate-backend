@@ -380,11 +380,40 @@ public class FranchiseService implements ApplicationRunner {
         return outros;
     }
 
-    /** quantos capítulos o universo tem (as partes e os outros), para o "6 de 9" do perfil; nulo se não é universo */
+    // o último total de capítulos calculado com sucesso por universo: o perfil só lê daqui (nunca o TMDB, que
+    // pode estar lento ou fora); uma falha depois não apaga o total que já valia
+    private final Map<Long, Integer> totaisDeCapitulos = new ConcurrentHashMap<>();
+
+    /**
+     * Quantos capítulos o universo tem (as partes e os outros); nulo se não é universo. Pode consultar o
+     * TMDB (a sobreposição): fora do caminho das requisições, ver calcularTotaisDeCapitulos.
+     */
     public Integer totalDeCapitulos(Long universo) {
         Optional<Entrada> entrada = CATALOGO.porPrincipal(universo).filter(e -> e.tipo() == CatalogoDeFranquias.Tipo.UNIVERSO);
         if (entrada.isEmpty()) return null;
-        return entrada.get().partes().size() + capitulosDoUniverso(universo).size();
+        int total = entrada.get().partes().size() + capitulosDoUniverso(universo).size();
+        totaisDeCapitulos.put(universo, total);
+        return total;
+    }
+
+    /** o "6 de 9" do perfil: o último total calculado, só da memória; nulo antes do primeiro cálculo */
+    public Integer totalDeCapitulosConhecido(Long universo) {
+        return totaisDeCapitulos.get(universo);
+    }
+
+    /**
+     * Calcula o total de cada universo do catálogo, no fim da sincronização (com as coleções já no cache).
+     * O universo que falhar fica com o total de antes (ou sem total) e os outros seguem.
+     */
+    void calcularTotaisDeCapitulos() {
+        for (Entrada entrada : CATALOGO.todas()) {
+            if (entrada.tipo() != CatalogoDeFranquias.Tipo.UNIVERSO) continue;
+            try {
+                totalDeCapitulos(entrada.principal());
+            } catch (Exception e) {
+                log.warn("Falha ao contar os capítulos do universo {}: {}", entrada.slug(), e.getMessage());
+            }
+        }
     }
 
     // as franquias do catálogo que são capítulo do universo; a sobreposição só é medida nas que aparecem nele
@@ -518,6 +547,7 @@ public class FranchiseService implements ApplicationRunner {
             transacao.executeWithoutResult(s -> colocarFilmes(destinos));
             catalogo();
             log.info("catálogo de franquias sincronizado: {} franquias", CATALOGO.todas().size());
+            calcularTotaisDeCapitulos();
             // com as linhas no lugar, as conquistas já concedidas acertam o nível (AchievementService.reclassificar)
             eventos.publishEvent(new CatalogoSincronizado());
         } catch (Exception e) {

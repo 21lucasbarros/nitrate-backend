@@ -135,7 +135,7 @@ class AchievementHierarquiaTest {
         ReflectionTestUtils.setField(holland, "retiredAt", Instant.parse("2026-12-23T00:00:00Z"));
         ReflectionTestUtils.setField(holland, "id", ids++);
         when(achievementRepository.findByUserOrderByAchievedAtDesc(ana)).thenReturn(List.of(hulk, deadpool, thor, holland));
-        when(franchiseService.totalDeCapitulos(MCU)).thenReturn(9);
+        when(franchiseService.totalDeCapitulosConhecido(MCU)).thenReturn(9);
 
         List<AchievementDTO> lista = service.doUsuario("ana", ana);
 
@@ -161,10 +161,12 @@ class AchievementHierarquiaTest {
         UserAchievement thor = capitulo(131296L, "Thor", MCU, "2026-12-20T10:00:00Z");
         UserAchievement universo = reliquia(MCU, "Universo Cinematográfico Marvel", "2026-12-23T10:00:00Z");
         when(achievementRepository.findByUserAndHiddenFalseOrderByAchievedAtDesc(ana)).thenReturn(List.of(universo, thor));
-        when(franchiseService.totalDeCapitulos(MCU)).thenThrow(new IllegalStateException("TMDB fora"));
+        // ainda sem total calculado (a sincronização não terminou ou o TMDB falhou nela)
+        when(franchiseService.totalDeCapitulosConhecido(MCU)).thenReturn(null);
 
         // quem visita
         List<AchievementDTO> lista = service.doUsuario("ana", null);
+        verify(franchiseService, never()).totalDeCapitulos(any());
 
         assertEquals(1, lista.size());
         AchievementDTO mcu = lista.getFirst();
@@ -172,7 +174,7 @@ class AchievementHierarquiaTest {
         assertNull(mcu.inProgress());
         assertEquals(1, mcu.chapters().size());
         assertEquals("CHAPTER", mcu.chapters().getFirst().level());
-        // sem o TMDB, o total fica de fora e o perfil abre mesmo assim
+        // sem total calculado, o total fica de fora e o perfil abre mesmo assim
         assertNull(mcu.chaptersTotal());
     }
 

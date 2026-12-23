@@ -457,25 +457,18 @@ public class AchievementService {
             AchievementDTO dto = new AchievementDTO(c, enderecos.get(c.getId())).comRaridade(raridades.get(chave(c)));
             List<AchievementDTO> doUniverso = UserAchievement.FRANQUIA_COMPLETA.equals(c.getType()) && c.getChapterOf() == null
                     ? capitulos.remove(c.getPersonTmdbId()) : null;
-            lista.add(doUniverso == null ? dto : dto.comCapitulos(doUniverso, totalDeCapitulos(c.getPersonTmdbId())));
+            lista.add(doUniverso == null ? dto
+                    : dto.comCapitulos(doUniverso, franchiseService.totalDeCapitulosConhecido(c.getPersonTmdbId())));
         }
+        // o "6 de 9" vem do total já calculado na sincronização (sem TMDB aqui); sem ele, o card mostra só os fechados
         capitulos.forEach((universo, doUniverso) -> {
             CatalogoDeFranquias.Entrada entrada = CatalogoDeFranquias.padrao().porPrincipal(universo).orElseThrow();
-            lista.add(AchievementDTO.emAndamento(universo, entrada.nome(), entrada.slug(), doUniverso, totalDeCapitulos(universo)));
+            lista.add(AchievementDTO.emAndamento(universo, entrada.nome(), entrada.slug(), doUniverso,
+                    franchiseService.totalDeCapitulosConhecido(universo)));
         });
         // ordenação estável: as conquistas continuam na ordem da consulta; o card em andamento entra na do mais recente
         lista.sort(Comparator.comparing(AchievementDTO::achievedAt, Comparator.nullsLast(Comparator.reverseOrder())));
         return lista;
-    }
-
-    // o "6 de 9" do card do universo; nulo se o TMDB falhou (o card mostra só os capítulos fechados)
-    private Integer totalDeCapitulos(Long universo) {
-        try {
-            return franchiseService.totalDeCapitulos(universo);
-        } catch (Exception e) {
-            log.warn("Falha ao contar os capítulos do universo {}: {}", universo, e.getMessage());
-            return null;
-        }
     }
 
     /** a porcentagem das contas que têm cada relíquia, pela chave tipo:coleção */
