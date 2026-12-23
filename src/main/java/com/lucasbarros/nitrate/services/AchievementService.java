@@ -29,7 +29,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.context.event.EventListener;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.text.Normalizer;
 import java.time.Instant;
@@ -44,7 +47,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * escolhidos a dedo, completar a filmografia vale a conquista "Maior fã", com card especial. Ver
  * todos os filmes lançados de uma franquia (coleção do TMDB) vale a "Franquia completa", que o
  * perfil chama de relíquia; algumas franquias têm também uma relíquia secreta (ReliquiaSecreta).
- * Confere ao abrir a página da pessoa ou da franquia e, em segundo plano, depois de registrar um
+ * Dentro de um universo, as partes e as franquias absorvidas por ele são capítulos, não relíquias
+ * (ver Hierarquia). Confere ao abrir a página da pessoa ou da franquia e, em segundo plano, depois de registrar um
  * filme (a franquia dele, a direção e o elenco principal). O admin também pode conceder a "Maior
  * fã" à mão pelo painel.
  */
@@ -87,6 +91,7 @@ public class AchievementService {
     @Autowired private FranchiseRepository franchiseRepository;
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private RevokedAchievementRepository revokedRepository;
+    @Autowired private PlatformTransactionManager transactionManager;
 
     // conferências esperando na fila, por conta: os filmes registrados desde que a da conta foi
     // agendada. No máximo uma por conta na fila; um registro novo só soma o filme a ela
@@ -148,26 +153,73 @@ public class AchievementService {
         int minimo = franchiseService.catalogada(saga.franquia()) ? MINIMO_FILMES_OBRA_DO_CATALOGO : MINIMO_FILMES_FRANQUIA;
         if (conquista.isEmpty() && lancados.size() >= minimo && vistos == lancados.size()
                 && !revogada(user, UserAchievement.FRANQUIA_COMPLETA, colecao)) {
-            conquista = Optional.of(concederReliquia(user, UserAchievement.FRANQUIA_COMPLETA, saga, lancados.size()));
+            conquista = concederNaFranquia(user, saga, lancados.size());
         }
         Optional<UserAchievement> secreta = reliquiaSecreta(user, saga, assistidos);
-        List<AchievementDTO> eras = reliquiasDeEra(user, saga, assistidos).stream()
+        // a franquia que se divide em sagas ou partes não tem relíquias de era (ver Hierarquia)
+        List<UserAchievement> daEra = franchiseService.erasValem(saga) ? reliquiasDeEra(user, saga, assistidos) : List.of();
+        List<AchievementDTO> eras = daEra.stream()
                 .map(c -> new AchievementDTO(c, franquia.getSlug()))
                 .toList();
+        // num universo, as partes e as outras franquias dentro dele são capítulos
+        Long universo = franchiseService.chaveDoUniverso(saga).orElse(null);
         List<FranchiseProgressDTO.Part> partes = new ArrayList<>();
-        for (FranchiseService.ParteDaSaga parte : saga.partes()) partes.add(progressoNaParte(user, parte, assistidos));
+        for (FranchiseService.ParteDaSaga parte : saga.partes()) partes.add(progressoNaParte(user, parte, assistidos, universo));
+        if (universo != null) partes.addAll(outrosCapitulos(user, saga, universo));
         return new FranchiseProgressDTO(vistos, lancados.size(),
                 conquista.map(c -> new AchievementDTO(c, franquia.getSlug())).orElse(null),
                 secreta.map(c -> new AchievementDTO(c, franquia.getSlug())).orElse(null),
-                eras, assistidos, seriesAssistidas(user, franquia), partes);
+                eras, assistidos, seriesAssistidas(user, franquia), partes,
+                conquista.map(UserAchievement::getChapterOf).flatMap(AchievementService::universo).orElse(null));
     }
 
     /**
-     * Uma parte da franquia (Homem de Ferro no MCU, Creed em Rocky) vale a relíquia própria com os
-     * filmes dela, sem precisar completar a franquia toda. A chave é a coleção dela, a mesma de
-     * quando era franquia à parte: quem já tinha a relíquia continua com ela.
+     * A franquia completa: relíquia, ou capítulo se ela está dentro de um universo (ver Hierarquia), sem
+     * aviso no sino. Se o TMDB falhou na conta da sobreposição, não concede agora (a próxima
+     * conferência tenta de novo): melhor esperar do que conceder no nível errado.
      */
-    private FranchiseProgressDTO.Part progressoNaParte(User user, FranchiseService.ParteDaSaga parte, Set<Long> assistidos) {
+    private Optional<UserAchievement> concederNaFranquia(User user, FranchiseService.Saga saga, int filmes) {
+        Long universo;
+        try {
+            universo = franchiseService.capituloDe(saga).orElse(null);
+        } catch (Exception e) {
+            log.warn("Falha ao saber se a franquia {} é capítulo de um universo: {}", saga.franquia().getSlug(), e.getMessage());
+            return Optional.empty();
+        }
+        return Optional.of(concederReliquia(user, UserAchievement.FRANQUIA_COMPLETA, saga.colecao().getId(), saga.nome(),
+                saga.colecao().getPosterPath(), filmes, universo));
+    }
+
+    /** o universo pelo endereço e pelo nome do catálogo */
+    private static Optional<FranchiseProgressDTO.Universe> universo(Long chave) {
+        return CatalogoDeFranquias.padrao().porPrincipal(chave).map(e -> new FranchiseProgressDTO.Universe(e.slug(), e.nome()));
+    }
+
+    /** os capítulos do universo que não são partes dele (Homem-Aranha (MCU), Hulk), com os filmes que você viu de cada um */
+    private List<FranchiseProgressDTO.Part> outrosCapitulos(User user, FranchiseService.Saga saga, Long universo) {
+        List<FranchiseService.ParteDaSaga> capitulos;
+        try {
+            capitulos = franchiseService.outrosCapitulos(saga);
+        } catch (Exception e) {
+            log.warn("Falha ao montar os capítulos do universo {}: {}", saga.franquia().getSlug(), e.getMessage());
+            return List.of();
+        }
+        if (capitulos.isEmpty()) return List.of();
+        // um capítulo pode ter filmes fora do universo (o Hulk de 2003)
+        Set<Long> tmdbIds = new HashSet<>();
+        capitulos.forEach(c -> tmdbIds.addAll(c.tmdbIds()));
+        Set<Long> assistidos = new HashSet<>(reviewRepository.findTmdbIdsAssistidos(user, tmdbIds));
+        return capitulos.stream().map(c -> progressoNaParte(user, c, assistidos, universo)).toList();
+    }
+
+    /**
+     * Uma parte da franquia (Homem de Ferro no MCU, Creed em Rocky) vale a conquista própria com os
+     * filmes dela, sem precisar completar a franquia toda. A chave é a coleção dela, a mesma de
+     * quando era franquia à parte: quem já tinha continua com ela. Na parte de um universo (`universo`
+     * preenchido), a conquista é capítulo dele; nas outras, relíquia.
+     */
+    private FranchiseProgressDTO.Part progressoNaParte(User user, FranchiseService.ParteDaSaga parte, Set<Long> assistidos,
+                                                       Long universo) {
         Set<Long> lancados = parte.lancados();
         int vistos = (int) lancados.stream().filter(assistidos::contains).count();
         Optional<UserAchievement> conquista = achievementRepository
@@ -176,15 +228,16 @@ public class AchievementService {
         if (conquista.isEmpty() && lancados.size() >= MINIMO_FILMES_OBRA_DO_CATALOGO && vistos == lancados.size()
                 && !revogada(user, UserAchievement.FRANQUIA_COMPLETA, parte.chave())) {
             conquista = Optional.of(concederReliquia(user, UserAchievement.FRANQUIA_COMPLETA, parte.chave(),
-                    parte.nome(), parte.posterPath(), lancados.size()));
+                    parte.nome(), parte.posterPath(), lancados.size(), universo));
         }
         return new FranchiseProgressDTO.Part(parte.slug(), vistos, lancados.size(),
-                conquista.map(c -> new AchievementDTO(c, parte.slug())).orElse(null));
+                conquista.map(c -> new AchievementDTO(c, parte.slug())).orElse(null), parte.nome(), universo != null);
     }
 
     /**
      * As eras da franquia que você completou (ver Eras): todos os filmes já lançados de um ator no
-     * papel. A busca do elenco pode falhar sem derrubar o resto do progresso.
+     * papel. A chave é o ator e a franquia: o mesmo ator pode ter era em mais de uma. A busca do elenco
+     * pode falhar sem derrubar o resto do progresso.
      */
     private List<UserAchievement> reliquiasDeEra(User user, FranchiseService.Saga saga, Set<Long> assistidos) {
         List<Eras.Era> eras;
@@ -201,17 +254,17 @@ public class AchievementService {
             Eras.Ator ator = era.ator();
             if (ator == null) continue;
             Optional<UserAchievement> conquista = achievementRepository
-                    .findByUserAndTypeAndPersonTmdbId(user, UserAchievement.ERA_COMPLETA, ator.tmdbId())
-                    .filter(c -> colecao.equals(c.colecao()));
+                    .findByUserAndTypeAndPersonTmdbIdAndFranchiseTmdbId(user, UserAchievement.ERA_COMPLETA, ator.tmdbId(), colecao);
             List<Long> daEra = era.filmes().stream().filter(lancados::contains).toList();
             if (conquista.isEmpty() && daEra.size() >= MINIMO_FILMES_ERA && assistidos.containsAll(daEra)
-                    && !revogada(user, UserAchievement.ERA_COMPLETA, ator.tmdbId())) {
+                    && !revokedRepository.eraBloqueada(user, UserAchievement.ERA_COMPLETA, ator.tmdbId(), colecao)) {
                 try {
                     conquista = Optional.of(avisar(achievementRepository.save(UserAchievement.era(user, colecao, ator.tmdbId(),
                             ator.nome(), ator.fotoPath(), daEra.size()))));
                 } catch (DataIntegrityViolationException e) {
                     // a conferência em segundo plano e a página chegaram juntas: fica a que entrou primeiro
-                    conquista = achievementRepository.findByUserAndTypeAndPersonTmdbId(user, UserAchievement.ERA_COMPLETA, ator.tmdbId());
+                    conquista = achievementRepository.findByUserAndTypeAndPersonTmdbIdAndFranchiseTmdbId(
+                            user, UserAchievement.ERA_COMPLETA, ator.tmdbId(), colecao);
                 }
             }
             conquista.ifPresent(conquistas::add);
@@ -241,13 +294,17 @@ public class AchievementService {
     }
 
     private UserAchievement concederReliquia(User user, String tipo, FranchiseService.Saga saga, int filmes) {
-        return concederReliquia(user, tipo, saga.colecao().getId(), saga.nome(), saga.colecao().getPosterPath(), filmes);
+        return concederReliquia(user, tipo, saga.colecao().getId(), saga.nome(), saga.colecao().getPosterPath(), filmes, null);
     }
 
-    private UserAchievement concederReliquia(User user, String tipo, Long colecao, String nome, String posterPath, int filmes) {
+    /** `universo` preenchido: é capítulo dele, guardado com a data mas sem aviso no sino */
+    private UserAchievement concederReliquia(User user, String tipo, Long colecao, String nome, String posterPath, int filmes,
+                                             Long universo) {
         try {
-            return avisar(achievementRepository.save(new UserAchievement(user, tipo, colecao,
-                    nome, posterPath, filmes)));
+            UserAchievement nova = new UserAchievement(user, tipo, colecao, nome, posterPath, filmes);
+            nova.setChapterOf(universo);
+            UserAchievement salva = achievementRepository.save(nova);
+            return universo == null ? avisar(salva) : salva;
         } catch (DataIntegrityViolationException e) {
             // a conferência em segundo plano e a página chegaram juntas: fica a que entrou primeiro
             return achievementRepository.findByUserAndTypeAndPersonTmdbId(user, tipo, colecao).orElseThrow(() -> e);
@@ -369,7 +426,9 @@ public class AchievementService {
 
     /**
      * aba Conquistas: a dona vê também as que tirou do perfil; quem visita, só as visíveis (e
-     * nenhuma relíquia, se a conta tirou todas do perfil). As relíquias vêm com a raridade.
+     * nenhuma relíquia, se a conta tirou todas do perfil). As relíquias vêm com a raridade. Os
+     * capítulos vão dentro da relíquia do universo; sem ela (universo ainda não completo), num card do
+     * universo em andamento, na posição do capítulo mais recente. As eras arquivadas não aparecem.
      */
     @Transactional(readOnly = true)
     public List<AchievementDTO> doUsuario(String username, User quemVe) {
@@ -379,14 +438,44 @@ public class AchievementService {
         List<UserAchievement> conquistas = dona
                 ? achievementRepository.findByUserOrderByAchievedAtDesc(user)
                 : achievementRepository.findByUserAndHiddenFalseOrderByAchievedAtDesc(user);
+        conquistas = conquistas.stream().filter(c -> c.getRetiredAt() == null).toList();
         if (!dona && user.isRelicsHidden()) {
             conquistas = conquistas.stream().filter(c -> !UserAchievement.ehReliquia(c.getType())).toList();
         }
         Map<Long, String> enderecos = enderecos(conquistas);
-        Map<String, Double> raridades = raridades(conquistas);
-        return conquistas.stream()
-                .map(c -> new AchievementDTO(c, enderecos.get(c.getId())).comRaridade(raridades.get(chave(c))))
-                .toList();
+        // os capítulos de cada universo, do mais recente para o mais antigo (a ordem da consulta)
+        Map<Long, List<AchievementDTO>> capitulos = new LinkedHashMap<>();
+        for (UserAchievement c : conquistas) {
+            if (c.getChapterOf() != null && CatalogoDeFranquias.padrao().porPrincipal(c.getChapterOf()).isPresent()) {
+                capitulos.computeIfAbsent(c.getChapterOf(), u -> new ArrayList<>()).add(new AchievementDTO(c, enderecos.get(c.getId())));
+            }
+        }
+        List<UserAchievement> principais = conquistas.stream().filter(c -> !capitulos.containsKey(c.getChapterOf())).toList();
+        Map<String, Double> raridades = raridades(principais);
+        List<AchievementDTO> lista = new ArrayList<>();
+        for (UserAchievement c : principais) {
+            AchievementDTO dto = new AchievementDTO(c, enderecos.get(c.getId())).comRaridade(raridades.get(chave(c)));
+            List<AchievementDTO> doUniverso = UserAchievement.FRANQUIA_COMPLETA.equals(c.getType()) && c.getChapterOf() == null
+                    ? capitulos.remove(c.getPersonTmdbId()) : null;
+            lista.add(doUniverso == null ? dto : dto.comCapitulos(doUniverso, totalDeCapitulos(c.getPersonTmdbId())));
+        }
+        capitulos.forEach((universo, doUniverso) -> {
+            CatalogoDeFranquias.Entrada entrada = CatalogoDeFranquias.padrao().porPrincipal(universo).orElseThrow();
+            lista.add(AchievementDTO.emAndamento(universo, entrada.nome(), entrada.slug(), doUniverso, totalDeCapitulos(universo)));
+        });
+        // ordenação estável: as conquistas continuam na ordem da consulta; o card em andamento entra na do mais recente
+        lista.sort(Comparator.comparing(AchievementDTO::achievedAt, Comparator.nullsLast(Comparator.reverseOrder())));
+        return lista;
+    }
+
+    // o "6 de 9" do card do universo; nulo se o TMDB falhou (o card mostra só os capítulos fechados)
+    private Integer totalDeCapitulos(Long universo) {
+        try {
+            return franchiseService.totalDeCapitulos(universo);
+        } catch (Exception e) {
+            log.warn("Falha ao contar os capítulos do universo {}: {}", universo, e.getMessage());
+            return null;
+        }
     }
 
     /** a porcentagem das contas que têm cada relíquia, pela chave tipo:coleção */
@@ -497,8 +586,11 @@ public class AchievementService {
     public void revogar(Long id) {
         UserAchievement conquista = achievementRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Conquista não encontrada. Id: " + id));
-        if (!revogada(conquista.getUser(), conquista.getType(), conquista.getPersonTmdbId())) {
-            revokedRepository.save(new RevokedAchievement(conquista.getUser(), conquista.getType(), conquista.getPersonTmdbId()));
+        // a era vai com a franquia: revogar o 007 de um ator não bloqueia a era dele em outra
+        Long franquia = UserAchievement.ERA_COMPLETA.equals(conquista.getType()) ? conquista.getFranchiseTmdbId() : null;
+        if (!revokedRepository.existsByUserAndTypeAndPersonTmdbIdAndFranchiseTmdbId(conquista.getUser(), conquista.getType(),
+                conquista.getPersonTmdbId(), franquia)) {
+            revokedRepository.save(new RevokedAchievement(conquista.getUser(), conquista.getType(), conquista.getPersonTmdbId(), franquia));
         }
         achievementRepository.delete(conquista);
     }
@@ -514,6 +606,76 @@ public class AchievementService {
             throw new ValidacaoException("Conquista desconhecida: " + tipo);
         }
         return limpo;
+    }
+
+    /** na subida, depois da sincronização do catálogo: uma falha aqui não derruba nada, só fica no log */
+    @EventListener
+    public void depoisDoCatalogo(FranchiseService.CatalogoSincronizado evento) {
+        try {
+            reclassificar();
+        } catch (Exception e) {
+            log.error("Reclassificação das conquistas desfeita; nenhuma mudou", e);
+        }
+    }
+
+    private record Nivel(Long id, Long capitulo, Instant arquivada, String antes, String depois) {}
+
+    /**
+     * Acerta o nível das conquistas de franquia e de era já concedidas com a hierarquia do catálogo
+     * (ver Hierarquia): capítulo de um universo, relíquia própria ou era arquivada. Só muda chapter_of e
+     * retired_at; a data, o aviso no sino e o resto ficam como estão. Primeiro classifica todas (consulta
+     * o TMDB, fora da transação): se alguma falhar, não muda nenhuma. Depois aplica todas numa transação
+     * só. Rodar de novo não muda nada. Devolve quantas mudaram.
+     */
+    public int reclassificar() {
+        List<UserAchievement> conquistas = achievementRepository.findByTypeIn(
+                List.of(UserAchievement.FRANQUIA_COMPLETA, UserAchievement.ERA_COMPLETA));
+        Map<Long, Long> capituloPorChave = new HashMap<>();
+        Map<Long, Boolean> erasValemPorFranquia = new HashMap<>();
+        try {
+            for (UserAchievement c : conquistas) {
+                if (UserAchievement.ERA_COMPLETA.equals(c.getType())) {
+                    if (c.colecao() != null) erasValemPorFranquia.computeIfAbsent(c.colecao(), franchiseService::erasValemNa);
+                } else if (!capituloPorChave.containsKey(c.getPersonTmdbId())) {
+                    capituloPorChave.put(c.getPersonTmdbId(), franchiseService.capituloDaChave(c.getPersonTmdbId()).orElse(null));
+                }
+            }
+        } catch (Exception e) {
+            log.error("Reclassificação das conquistas cancelada antes de mudar qualquer uma: {}", e.getMessage());
+            return 0;
+        }
+
+        Instant agora = Instant.now();
+        List<Nivel> mudancas = new ArrayList<>();
+        for (UserAchievement c : conquistas) {
+            boolean era = UserAchievement.ERA_COMPLETA.equals(c.getType());
+            Long capitulo = era ? null : capituloPorChave.get(c.getPersonTmdbId());
+            boolean arquivar = era && c.colecao() != null && !erasValemPorFranquia.get(c.colecao());
+            // a que já estava arquivada fica com a data de antes
+            Instant arquivada = arquivar ? Objects.requireNonNullElse(c.getRetiredAt(), agora) : null;
+            if (Objects.equals(capitulo, c.getChapterOf()) && Objects.equals(arquivada, c.getRetiredAt())) continue;
+            mudancas.add(new Nivel(c.getId(), capitulo, arquivada, nivel(c.getChapterOf(), c.getRetiredAt()), nivel(capitulo, arquivada)));
+        }
+        if (mudancas.isEmpty()) {
+            log.info("Reclassificação das conquistas: {} conferidas, nenhuma mudou", conquistas.size());
+            return 0;
+        }
+        new TransactionTemplate(transactionManager).executeWithoutResult(s -> {
+            for (Nivel m : mudancas) {
+                // a conquista sumiu no meio (conta excluída, admin revogou): desfaz tudo, a próxima subida refaz
+                if (achievementRepository.reclassificar(m.id(), m.capitulo(), m.arquivada()) != 1) {
+                    throw new IllegalStateException("A conquista " + m.id() + " não existe mais");
+                }
+            }
+        });
+        mudancas.forEach(m -> log.info("Conquista {} reclassificada: {} → {}", m.id(), m.antes(), m.depois()));
+        log.info("Reclassificação das conquistas: {} conferidas, {} mudaram", conquistas.size(), mudancas.size());
+        return mudancas.size();
+    }
+
+    private static String nivel(Long capitulo, Instant arquivada) {
+        if (arquivada != null) return "arquivada";
+        return capitulo != null ? "capítulo de " + capitulo : "relíquia";
     }
 
     @Transactional

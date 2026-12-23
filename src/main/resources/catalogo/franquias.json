@@ -722,13 +722,17 @@
       "colecoes": [111751, 425175]
     },
     {
-      "slug": "invocacao-do-mal", "nome": "Invocação do Mal", "nomeOriginal": "The Conjuring",
-      "tipo": "FRANQUIA", "origem": "ORIGINAL", "categoria": "TERROR",
+      "slug": "invocacao-do-mal", "nome": "Universo Invocação do Mal", "nomeOriginal": "The Conjuring Universe",
+      "tipo": "UNIVERSO", "origem": "ORIGINAL", "categoria": "TERROR",
       "estudio": "New Line Cinema", "generos": ["Terror", "Sobrenatural"],
-      "descricao": "Os casos dos investigadores paranormais Ed e Lorraine Warren, iniciados por James Wan em 2013, e Annabelle, a boneca amaldiçoada, em filmes próprios.",
-      "apelidos": ["Annabelle"],
-      "colecoes": [313086],
-      "partes": [{ "slug": "annabelle", "nome": "Annabelle", "colecoes": [402074] }]
+      "descricao": "Os casos dos investigadores paranormais Ed e Lorraine Warren, iniciados por James Wan em 2013, e os filmes próprios de Annabelle, a boneca amaldiçoada, e de Valak, a freira demoníaca.",
+      "apelidos": ["Invocação do Mal", "The Conjuring", "Annabelle", "A Freira", "The Nun"],
+      "id": 9000000012,
+      "partes": [
+        { "slug": "invocacao-do-mal-warren", "nome": "Invocação do Mal (Warren)", "colecoes": [313086] },
+        { "slug": "annabelle", "nome": "Annabelle", "colecoes": [402074] },
+        { "slug": "a-freira", "nome": "A Freira", "colecoes": [968052] }
+      ]
     },
     {
       "slug": "a-morte-do-demonio", "nome": "A Morte do Demônio", "nomeOriginal": "Evil Dead",

@@ -80,9 +80,13 @@ public record AccountExportDTO(
     /** registro de série de alguém que a pessoa curtiu */
     public record SeriesReviewLike(Show series, String reviewAuthor, Instant likedAt) {}
 
-    /** `subjectUsername` preenchido quando o assunto é uma conta do Nitrate; senão, uma pessoa do TMDB */
+    /**
+     * `subjectUsername` preenchido quando o assunto é uma conta do Nitrate; senão, uma pessoa do TMDB.
+     * `franchiseTmdbId`: na era, a franquia. `level`: "CHAPTER" no capítulo de um universo (`chapterOf`, a
+     * chave dele) e "RETIRED" na era arquivada; nulo nas outras. Todas vão, inclusive as arquivadas.
+     */
     public record Achievement(String type, String personName, Long personTmdbId, String subjectUsername, int films,
-                              boolean hidden, Instant achievedAt) {}
+                              boolean hidden, Instant achievedAt, Long franchiseTmdbId, String level, Long chapterOf) {}
 
     public record Badge(String type, Instant awardedAt) {}
 

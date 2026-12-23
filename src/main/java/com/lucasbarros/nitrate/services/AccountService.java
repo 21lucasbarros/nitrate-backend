@@ -363,7 +363,8 @@ public class AccountService {
                         .toList(),
                 userAchievementRepository.findByUserOrderByAchievedAtDesc(u).stream()
                         .map(a -> new AccountExportDTO.Achievement(a.getType(), a.getPersonName(), a.getPersonTmdbId(),
-                                a.getSubjectUsername(), a.getFilms(), a.isHidden(), a.getAchievedAt()))
+                                a.getSubjectUsername(), a.getFilms(), a.isHidden(), a.getAchievedAt(),
+                                a.getFranchiseTmdbId(), a.level(), a.getChapterOf()))
                         .toList(),
                 userBadgeRepository.findByUser(u).stream()
                         .map(b -> new AccountExportDTO.Badge(String.valueOf(b.getType()), b.getAwardedAt()))

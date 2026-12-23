@@ -26,6 +26,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -78,6 +79,10 @@ public class FranchiseService implements ApplicationRunner {
     @Autowired private PersonSlugService personSlugService;
     @Autowired private SegundoPlano segundoPlano;
     @Autowired private PlatformTransactionManager transactionManager;
+    @Autowired private ApplicationEventPublisher eventos;
+
+    /** o catálogo terminou de sincronizar na subida (as linhas de tb_franchise estão no lugar) */
+    public record CatalogoSincronizado() {}
 
     /** a saga com os filmes como a página mostra (e como a conquista conta) */
     /**
@@ -285,6 +290,159 @@ public class FranchiseService implements ApplicationRunner {
         return Eras.dividir(ordem, elencos, saga.lancadosTodos(), entrada.map(CATALOGO::personagem).orElse(List.of()));
     }
 
+    /** se a franquia desta saga vale relíquias de era (ver Hierarquia); fora do catálogo, sim */
+    public boolean erasValem(Saga saga) {
+        return erasValemNa(saga.colecao().getId());
+    }
+
+    /** idem, pela chave da franquia (a franchise_tmdb_id da era) */
+    public boolean erasValemNa(Long colecao) {
+        return CATALOGO.porPrincipal(colecao).map(e -> Hierarquia.erasValem(CATALOGO, e)).orElse(true);
+    }
+
+    /** a chave desta franquia, se ela é um universo: as partes e os outros capítulos dela não valem relíquia própria */
+    public Optional<Long> chaveDoUniverso(Saga saga) {
+        return CATALOGO.porPrincipal(saga.colecao().getId()).flatMap(Hierarquia::universoDasPartes).map(Entrada::principal);
+    }
+
+    /**
+     * A chave do universo de que a franquia desta saga é capítulo (ver Hierarquia); vazio se ela vale
+     * relíquia própria. Lança exceção se o TMDB falhar no meio da conta: sem todos os filmes, a
+     * sobreposição sairia errada.
+     */
+    public Optional<Long> capituloDe(Saga saga) {
+        return CATALOGO.porPrincipal(saga.colecao().getId()).flatMap(this::universoDoCapitulo).map(Entrada::principal);
+    }
+
+    /**
+     * O mesmo pela chave de uma FRANQUIA_COMPLETA já concedida: a de uma franquia do catálogo, a de uma
+     * parte (capítulo se a dona é universo) ou a de uma coleção fora do catálogo (relíquia própria).
+     */
+    public Optional<Long> capituloDaChave(Long chave) {
+        Optional<Entrada> entrada = CATALOGO.porPrincipal(chave);
+        if (entrada.isPresent()) return universoDoCapitulo(entrada.get()).map(Entrada::principal);
+        for (Entrada dona : CATALOGO.todas()) {
+            for (CatalogoDeFranquias.Parte parte : dona.partes()) {
+                if (chave.equals(parte.chave())) return Hierarquia.universoDasPartes(dona).map(Entrada::principal);
+            }
+        }
+        return Optional.empty();
+    }
+
+    // o universo de cada franquia que aparece em um (os filmes mudam pouco, como as coleções)
+    private final Map<String, Optional<Long>> cacheUniverso = CacheLimitado.novo(VALIDADE_COLECAO);
+
+    private Optional<Entrada> universoDoCapitulo(Entrada franquia) {
+        Optional<Entrada> pelaEstrutura = Hierarquia.universoPelaEstrutura(CATALOGO, franquia);
+        if (pelaEstrutura.isPresent()) return pelaEstrutura;
+        List<Entrada> candidatos = Hierarquia.universosEmQueAparece(CATALOGO, franquia);
+        if (candidatos.isEmpty()) return Optional.empty();
+        Optional<Long> emCache = cacheUniverso.get(franquia.slug());
+        if (emCache == null) {
+            Set<Long> daFranquia = lancadosConferidos(franquia);
+            Entrada escolhido = null;
+            double maior = 0;
+            for (Entrada universo : candidatos) {
+                Set<Long> doUniverso = lancadosConferidos(universo);
+                double sobreposicao = Hierarquia.sobreposicao(daFranquia, doUniverso);
+                if (Hierarquia.absorvida(daFranquia, doUniverso) && sobreposicao > maior) {
+                    escolhido = universo;
+                    maior = sobreposicao;
+                }
+            }
+            emCache = Optional.ofNullable(escolhido).map(Entrada::principal);
+            cacheUniverso.put(franquia.slug(), emCache);
+        }
+        return emCache.flatMap(CATALOGO::porPrincipal);
+    }
+
+    /**
+     * Os capítulos de um universo que não são partes dele: as franquias que são PARTE_DE dele
+     * (Homem-Aranha (MCU)) e as que aparecem nele com mais da metade dos filmes (Hulk), cada uma com
+     * os filmes da relíquia dela. Vazia fora de universo. As partes já vêm na saga.
+     */
+    public List<ParteDaSaga> outrosCapitulos(Saga saga) {
+        Long universo = chaveDoUniverso(saga).orElse(null);
+        if (universo == null) return List.of();
+        List<Entrada> capitulos = capitulosDoUniverso(universo);
+        if (capitulos.isEmpty()) return List.of();
+        Map<Long, Franchise> linhas = new HashMap<>();
+        franchiseRepository.findByTmdbCollectionIdIn(capitulos.stream().map(Entrada::principal).toList())
+                .forEach(f -> linhas.putIfAbsent(f.getTmdbCollectionId(), f));
+        List<ParteDaSaga> outros = new ArrayList<>();
+        for (Entrada capitulo : capitulos) {
+            Franchise linha = linhas.get(capitulo.principal());
+            if (linha == null) continue;
+            Saga dele = saga(linha);
+            List<TmdbCollectionDetailDTO.Part> nucleo = dele.filmes().stream().filter(f -> dele.nucleo().contains(f.getId())).toList();
+            outros.add(new ParteDaSaga(linha.getSlug(), capitulo.principal(), capitulo.nome(), dele.colecao().getPosterPath(), nucleo));
+        }
+        return outros;
+    }
+
+    /** quantos capítulos o universo tem (as partes e os outros), para o "6 de 9" do perfil; nulo se não é universo */
+    public Integer totalDeCapitulos(Long universo) {
+        Optional<Entrada> entrada = CATALOGO.porPrincipal(universo).filter(e -> e.tipo() == CatalogoDeFranquias.Tipo.UNIVERSO);
+        if (entrada.isEmpty()) return null;
+        return entrada.get().partes().size() + capitulosDoUniverso(universo).size();
+    }
+
+    // as franquias do catálogo que são capítulo do universo; a sobreposição só é medida nas que aparecem nele
+    private List<Entrada> capitulosDoUniverso(Long universo) {
+        return CATALOGO.todas().stream().filter(e -> {
+            Optional<Entrada> pelaEstrutura = Hierarquia.universoPelaEstrutura(CATALOGO, e);
+            if (pelaEstrutura.isPresent()) return universo.equals(pelaEstrutura.get().principal());
+            boolean aparece = Hierarquia.universosEmQueAparece(CATALOGO, e).stream().anyMatch(u -> universo.equals(u.principal()));
+            return aparece && universoDoCapitulo(e).map(u -> universo.equals(u.principal())).orElse(false);
+        }).toList();
+    }
+
+    /**
+     * Os filmes lançados que contam na relíquia da franquia (os mesmos de Saga.lancados), mas sem
+     * tolerar falha: a página segue sem a coleção que o TMDB não trouxe; a sobreposição, não.
+     */
+    Set<Long> lancadosConferidos(Entrada entrada) {
+        List<TmdbCollectionDetailDTO.Part> filmes = new ArrayList<>(conferidos(entrada, new HashSet<>()));
+        if (entrada.partesContam()) {
+            for (CatalogoDeFranquias.Parte parte : entrada.partes()) filmes.addAll(conferidos(parte.colecoes(), parte.filmes()));
+        }
+        return lancados(ordenados(filmes));
+    }
+
+    // como partes(entrada), mas falhando junto com o TMDB
+    private List<TmdbCollectionDetailDTO.Part> conferidos(Entrada entrada, Set<String> visitadas) {
+        if (!visitadas.add(entrada.slug())) return List.of();
+        List<TmdbCollectionDetailDTO.Part> filmes = new ArrayList<>(conferidos(entrada.colecoes(), entrada.filmes()));
+        for (Entrada filha : CATALOGO.filhas(entrada)) {
+            filmes.addAll(conferidos(filha, visitadas));
+            for (CatalogoDeFranquias.Parte parte : filha.partes()) filmes.addAll(conferidos(parte.colecoes(), parte.filmes()));
+        }
+        return filmes;
+    }
+
+    private List<TmdbCollectionDetailDTO.Part> conferidos(List<Long> colecoes, List<Long> avulsos) {
+        List<TmdbCollectionDetailDTO.Part> filmes = Collections.synchronizedList(new ArrayList<>());
+        List<Exception> falhas = Collections.synchronizedList(new ArrayList<>());
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (Long colecao : colecoes) executor.submit(() -> {
+                try {
+                    filmes.addAll(colecao(colecao).getParts());
+                } catch (Exception e) {
+                    falhas.add(e);
+                }
+            });
+            for (Long filme : avulsos) executor.submit(() -> {
+                try {
+                    filmes.add(filmeAvulso(filme));
+                } catch (Exception e) {
+                    falhas.add(e);
+                }
+            });
+        }
+        if (!falhas.isEmpty()) throw new IllegalStateException("Filmes incompletos no TMDB: " + falhas.getFirst().getMessage(), falhas.getFirst());
+        return new ArrayList<>(filmes);
+    }
+
     private List<Eras.Ator> elenco(Long tmdbId) {
         ElencoEmCache emCache = cacheElenco.get(tmdbId);
         if (emCache != null && emCache.em().plus(VALIDADE_ELENCO).isAfter(Instant.now())) return emCache.elenco();
@@ -360,6 +518,8 @@ public class FranchiseService implements ApplicationRunner {
             transacao.executeWithoutResult(s -> colocarFilmes(destinos));
             catalogo();
             log.info("catálogo de franquias sincronizado: {} franquias", CATALOGO.todas().size());
+            // com as linhas no lugar, as conquistas já concedidas acertam o nível (AchievementService.reclassificar)
+            eventos.publishEvent(new CatalogoSincronizado());
         } catch (Exception e) {
             log.error("Falha ao sincronizar o catálogo de franquias", e);
         }

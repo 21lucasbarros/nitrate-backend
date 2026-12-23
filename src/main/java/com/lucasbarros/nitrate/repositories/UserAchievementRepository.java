@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -31,10 +32,22 @@ public interface UserAchievementRepository extends JpaRepository<UserAchievement
     @EntityGraph(attributePaths = "user")
     List<UserAchievement> findAllByOrderByAchievedAtDescIdDesc(Pageable pageable);
     Optional<UserAchievement> findByUserAndTypeAndPersonTmdbId(User user, String type, Long personTmdbId);
+    // a era de um ator numa franquia (o mesmo ator pode ter era em mais de uma)
+    Optional<UserAchievement> findByUserAndTypeAndPersonTmdbIdAndFranchiseTmdbId(User user, String type, Long personTmdbId, Long franchiseTmdbId);
 
-    // raridade das relíquias: quantas contas têm cada uma. Linhas: [String type, Long personTmdbId, Long contas]
+    // reclassificação (ver AchievementService.reclassificar): as de franquia e de era de todas as contas
+    List<UserAchievement> findByTypeIn(Collection<String> types);
+
+    // só o nível: a data, o aviso e o resto da conquista ficam como estão
+    @Modifying
+    @Query("update UserAchievement a set a.chapterOf = :capitulo, a.retiredAt = :arquivada where a.id = :id")
+    int reclassificar(@Param("id") Long id, @Param("capitulo") Long capitulo, @Param("arquivada") Instant arquivada);
+
+    // raridade das relíquias: quantas contas têm cada uma (os capítulos e as eras arquivadas não contam).
+    // Linhas: [String type, Long personTmdbId, Long contas]
     @Query("select a.type, a.personTmdbId, count(a) from UserAchievement a " +
-            "where a.type in :types and a.personTmdbId in :ids group by a.type, a.personTmdbId")
+            "where a.type in :types and a.personTmdbId in :ids and a.chapterOf is null and a.retiredAt is null " +
+            "group by a.type, a.personTmdbId")
     List<Object[]> contarPorAssunto(@Param("types") Collection<String> types, @Param("ids") Collection<Long> ids);
 
     @Modifying

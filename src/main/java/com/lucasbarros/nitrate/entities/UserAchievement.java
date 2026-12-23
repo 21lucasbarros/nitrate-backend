@@ -15,8 +15,10 @@ import java.util.Objects;
  * quantos eram quando foi conquistada.
  */
 @Entity
+// a chave no banco (V21) é um índice único com COALESCE(franchise_tmdb_id, 0): a mesma conta pode ter a
+// era do mesmo ator em duas franquias; nas outras conquistas a franquia é nula e a chave fica como antes
 @Table(name = "tb_user_achievement",
-        uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "type", "person_tmdb_id"}))
+        uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "type", "person_tmdb_id", "franchise_tmdb_id"}))
 public class UserAchievement implements Serializable {
     private static final long serialVersionUID = 1L;
 
@@ -68,6 +70,16 @@ public class UserAchievement implements Serializable {
     @Column(name = "franchise_tmdb_id")
     private Long franchiseTmdbId;
 
+    // só na FRANQUIA_COMPLETA de um capítulo de universo (ver Hierarquia: Thor no MCU): a chave da relíquia
+    // do universo. Nula na relíquia própria. O capítulo não avisa no sino nem tem card próprio no perfil
+    @Column(name = "chapter_of")
+    private Long chapterOf;
+
+    // a era que deixou de valer (a franquia se divide em sagas, ver Hierarquia): fica guardada, com a data em
+    // que foi conquistada, mas sai do perfil e da raridade. Nula nas que valem
+    @Column(name = "retired_at")
+    private Instant retiredAt;
+
     @Column(nullable = false)
     private int films;
 
@@ -101,6 +113,12 @@ public class UserAchievement implements Serializable {
         return ERA_COMPLETA.equals(type) ? franchiseTmdbId : personTmdbId;
     }
 
+    /** "CHAPTER" no capítulo de um universo, "RETIRED" na era arquivada e nulo nas outras (no DTO e na exportação) */
+    public String level() {
+        if (retiredAt != null) return "RETIRED";
+        return chapterOf != null ? "CHAPTER" : null;
+    }
+
     /** conquista de maior fã de outra conta do Nitrate (nome e foto copiados na hora) */
     public UserAchievement(User user, String type, User alvo) {
         this(user, type, alvo.getId(), alvo.getName(), null, 0);
@@ -117,6 +135,10 @@ public class UserAchievement implements Serializable {
     public String getSubjectUsername() { return subjectUsername; }
     public String getSubjectAvatar() { return subjectAvatar; }
     public int getFilms() { return films; }
+    public Long getFranchiseTmdbId() { return franchiseTmdbId; }
+    public Long getChapterOf() { return chapterOf; }
+    public void setChapterOf(Long chapterOf) { this.chapterOf = chapterOf; }
+    public Instant getRetiredAt() { return retiredAt; }
     public boolean isHidden() { return hidden; }
     public void setHidden(boolean hidden) { this.hidden = hidden; }
     public Instant getAchievedAt() { return achievedAt; }

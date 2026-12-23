@@ -20,19 +20,25 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-// as partes de uma franquia (Homem de Ferro no MCU, Animais Fantásticos em Harry Potter) valem a
-// relíquia própria, sem precisar completar a franquia toda (sem banco nem TMDB)
+// as partes de uma franquia (Animais Fantásticos em Harry Potter) valem a relíquia própria, sem precisar
+// completar a franquia toda; as de um universo (Homem de Ferro no MCU) e as franquias dentro dele valem
+// capítulo, sem aviso (ver Hierarquia). Sem banco nem TMDB
 @ExtendWith(MockitoExtension.class)
 class AchievementPartesTest {
 
@@ -52,7 +58,7 @@ class AchievementPartesTest {
     }
 
     @Test
-    void osTresDoHomemDeFerroValemARelicaDeleSemOMcuTodo() {
+    void osTresDoHomemDeFerroValemOCapituloDeleNoMcuSemAviso() {
         // o MCU (universo: as partes contam nele) com a trilogia do Homem de Ferro e dois do Thor
         List<TmdbCollectionDetailDTO.Part> homemDeFerro = List.of(filme(1726, "2008-04-30"), filme(10138, "2010-04-28"), filme(68721, "2013-04-18"));
         List<TmdbCollectionDetailDTO.Part> thor = List.of(filme(10195, "2011-04-21"), filme(76338, "2013-10-30"));
@@ -61,26 +67,118 @@ class AchievementPartesTest {
         FranchiseService.Saga saga = saga("mcu", 9_000_000_001L, todos, ids(todos), List.of(
                 new FranchiseService.ParteDaSaga("homem-de-ferro", 131292L, "Homem de Ferro", "/hf.jpg", homemDeFerro),
                 new FranchiseService.ParteDaSaga("thor", 131296L, "Thor", "/thor.jpg", thor)));
+        when(franchiseService.chaveDoUniverso(saga)).thenReturn(Optional.of(9_000_000_001L));
         assistiu(1726L, 10138L, 68721L);
 
         FranchiseProgressDTO progresso = service.progressoNaFranquia(ana, "homem-de-ferro");
 
-        // o MCU fica em 3 de 5, sem relíquia; o Homem de Ferro, completo, ganha a dele; o Thor, não
+        // o MCU fica em 3 de 5, sem relíquia; o Homem de Ferro, completo, vale o capítulo dele; o Thor, não
         assertEquals(3, progresso.watched());
         assertEquals(5, progresso.total());
         assertNull(progresso.achievement());
         FranchiseProgressDTO.Part ferro = progresso.parts().getFirst();
         assertEquals("homem-de-ferro", ferro.slug());
+        assertEquals("Homem de Ferro", ferro.name());
+        assertTrue(ferro.chapter());
         assertEquals(3, ferro.watched());
         assertEquals(3, ferro.total());
         assertNotNull(ferro.achievement());
+        assertEquals("CHAPTER", ferro.achievement().level());
         assertNull(progresso.parts().get(1).achievement());
 
-        UserAchievement reliquia = salva();
-        assertEquals(UserAchievement.FRANQUIA_COMPLETA, reliquia.getType());
-        assertEquals(131292L, reliquia.getPersonTmdbId());
-        assertEquals("Homem de Ferro", reliquia.getPersonName());
-        verify(notificationRepository).save(any());
+        // guardado com a data, como capítulo do MCU, e sem aviso no sino
+        UserAchievement capitulo = salva();
+        assertEquals(UserAchievement.FRANQUIA_COMPLETA, capitulo.getType());
+        assertEquals(131292L, capitulo.getPersonTmdbId());
+        assertEquals("Homem de Ferro", capitulo.getPersonName());
+        assertEquals(9_000_000_001L, capitulo.getChapterOf());
+        assertNotNull(capitulo.getAchievedAt());
+        verify(notificationRepository, never()).save(any());
+    }
+
+    @Test
+    void universoCompletoValeARelicaComAviso() {
+        List<TmdbCollectionDetailDTO.Part> homemDeFerro = List.of(filme(1726, "2008-04-30"), filme(10138, "2010-04-28"));
+        List<TmdbCollectionDetailDTO.Part> avulsos = List.of(filme(1771, "2011-07-22"));
+        List<TmdbCollectionDetailDTO.Part> todos = new ArrayList<>(homemDeFerro);
+        todos.addAll(avulsos);
+        FranchiseService.Saga saga = saga("mcu", 9_000_000_001L, todos, ids(todos), List.of(
+                new FranchiseService.ParteDaSaga("homem-de-ferro", 131292L, "Homem de Ferro", "/hf.jpg", homemDeFerro)));
+        when(franchiseService.chaveDoUniverso(saga)).thenReturn(Optional.of(9_000_000_001L));
+        assistiu(1726L, 10138L, 1771L);
+
+        FranchiseProgressDTO progresso = service.progressoNaFranquia(ana, "mcu");
+
+        // a relíquia do universo, com aviso; o capítulo do Homem de Ferro, sem
+        assertNotNull(progresso.achievement());
+        assertNull(progresso.achievement().level());
+        ArgumentCaptor<UserAchievement> salvas = ArgumentCaptor.forClass(UserAchievement.class);
+        verify(achievementRepository, org.mockito.Mockito.times(2)).save(salvas.capture());
+        UserAchievement universo = salvas.getAllValues().stream().filter(c -> c.getPersonTmdbId() == 9_000_000_001L).findFirst().orElseThrow();
+        UserAchievement capitulo = salvas.getAllValues().stream().filter(c -> c.getPersonTmdbId() == 131292L).findFirst().orElseThrow();
+        assertNull(universo.getChapterOf());
+        assertEquals(9_000_000_001L, capitulo.getChapterOf());
+        ArgumentCaptor<com.lucasbarros.nitrate.entities.Notification> aviso =
+                ArgumentCaptor.forClass(com.lucasbarros.nitrate.entities.Notification.class);
+        verify(notificationRepository).save(aviso.capture());
+        assertEquals(9_000_000_001L, aviso.getValue().getAchievement().getPersonTmdbId());
+    }
+
+    @Test
+    void franquiaAbsorvidaPeloUniversoViraCapituloSemAviso() {
+        // o Hulk: a franquia completa, com seis dos sete filmes no MCU
+        List<TmdbCollectionDetailDTO.Part> hulk = new ArrayList<>();
+        for (int i = 0; i < 7; i++) hulk.add(filme(1927 + i, (2003 + i) + "-06-20"));
+        FranchiseService.Saga saga = saga("hulk", 9_000_000_010L, hulk, ids(hulk), List.of());
+        when(franchiseService.catalogada(any())).thenReturn(true);
+        when(franchiseService.capituloDe(saga)).thenReturn(Optional.of(9_000_000_001L));
+        assistiu(ids(hulk).toArray(Long[]::new));
+
+        FranchiseProgressDTO progresso = service.progressoNaFranquia(ana, "hulk");
+
+        assertNotNull(progresso.achievement());
+        assertEquals("CHAPTER", progresso.achievement().level());
+        assertEquals(9_000_000_001L, salva().getChapterOf());
+        assertEquals("mcu", progresso.chapterOf().slug());
+        verify(notificationRepository, never()).save(any());
+    }
+
+    @Test
+    void semSaberSeEhCapituloNaoConcedeAgora() {
+        // o TMDB falhou na conta da sobreposição: melhor esperar a próxima conferência do que errar o nível
+        List<TmdbCollectionDetailDTO.Part> hulk = List.of(filme(1927, "2003-06-20"), filme(1724, "2008-06-12"), filme(24428, "2012-04-25"));
+        FranchiseService.Saga saga = saga("hulk", 9_000_000_010L, hulk, ids(hulk), List.of());
+        when(franchiseService.catalogada(any())).thenReturn(true);
+        when(franchiseService.capituloDe(saga)).thenThrow(new IllegalStateException("Filmes incompletos no TMDB"));
+        assistiu(1927L, 1724L, 24428L);
+
+        FranchiseProgressDTO progresso = service.progressoNaFranquia(ana, "hulk");
+
+        assertEquals(3, progresso.watched());
+        assertNull(progresso.achievement());
+        verify(achievementRepository, never()).save(any());
+        verify(notificationRepository, never()).save(any());
+    }
+
+    @Test
+    void oUniversoMostraOsOutrosCapitulos() {
+        // na página do MCU, além das partes, as franquias dentro dele (o Hulk, com um filme de fora)
+        List<TmdbCollectionDetailDTO.Part> mcu = List.of(filme(1724, "2008-06-12"), filme(24428, "2012-04-25"));
+        FranchiseService.Saga saga = saga("mcu", 9_000_000_001L, mcu, ids(mcu), List.of());
+        when(franchiseService.chaveDoUniverso(saga)).thenReturn(Optional.of(9_000_000_001L));
+        List<TmdbCollectionDetailDTO.Part> hulk = List.of(filme(1927, "2003-06-20"), filme(1724, "2008-06-12"), filme(24428, "2012-04-25"));
+        when(franchiseService.outrosCapitulos(saga)).thenReturn(List.of(
+                new FranchiseService.ParteDaSaga("hulk", 9_000_000_010L, "Hulk", "/hulk.jpg", hulk)));
+        assistiu(1927L, 1724L, 24428L);
+
+        FranchiseProgressDTO progresso = service.progressoNaFranquia(ana, "mcu");
+
+        FranchiseProgressDTO.Part capitulo = progresso.parts().getFirst();
+        assertEquals("hulk", capitulo.slug());
+        assertTrue(capitulo.chapter());
+        assertEquals(3, capitulo.watched());
+        assertEquals(3, capitulo.total());
+        assertEquals("CHAPTER", capitulo.achievement().level());
     }
 
     @Test
@@ -105,6 +203,9 @@ class AchievementPartesTest {
         assertEquals(0, parte.watched());
         assertEquals(3, parte.total());
         assertNull(parte.achievement());
+        // fora de universo, a parte continua relíquia própria, e a franquia avisa no sino
+        assertFalse(parte.chapter());
+        verify(notificationRepository).save(any());
     }
 
     @Test
@@ -129,7 +230,7 @@ class AchievementPartesTest {
     @Test
     void revogarBloqueiaAConquista() {
         UserAchievement conquista = new UserAchievement(ana, UserAchievement.ERA_COMPLETA, 11288L, "Robert Pattinson", null, 2);
-        when(achievementRepository.findById(7L)).thenReturn(java.util.Optional.of(conquista));
+        when(achievementRepository.findById(7L)).thenReturn(Optional.of(conquista));
 
         service.revogar(7L);
 
@@ -152,7 +253,8 @@ class AchievementPartesTest {
         FranchiseService.Saga saga = new FranchiseService.Saga(franquia, colecao, filmes, nucleo, partes);
         when(franchiseService.porSlug(any())).thenReturn(franquia);
         when(franchiseService.saga(franquia)).thenReturn(saga);
-        when(achievementRepository.save(any(UserAchievement.class))).thenAnswer(i -> i.getArgument(0));
+        // nem todo caso salva (o que não concede, por exemplo)
+        lenient().when(achievementRepository.save(any(UserAchievement.class))).thenAnswer(i -> i.getArgument(0));
         return saga;
     }
 

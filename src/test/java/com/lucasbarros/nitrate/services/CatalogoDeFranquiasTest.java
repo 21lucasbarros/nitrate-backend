@@ -53,6 +53,7 @@ class CatalogoDeFranquiasTest {
     void spinOffsViramPartesDaPrincipal() {
         // as derivadas não são franquias à parte: são partes da principal, cada uma com a relíquia própria
         assertEquals(Set.of("creed:rocky", "minions:meu-malvado-favorito", "annabelle:invocacao-do-mal",
+                        "invocacao-do-mal-warren:invocacao-do-mal", "a-freira:invocacao-do-mal",
                         "deadpool:x-men", "wolverine:x-men", "animais-fantasticos:harry-potter", "o-hobbit:o-senhor-dos-aneis",
                         "king-kong:godzilla", "homem-de-ferro:mcu", "thor:mcu", "capitao-america:mcu", "vingadores:mcu"),
                 CATALOGO.todas().stream().flatMap(e -> e.partes().stream().map(p -> p.slug() + ":" + e.slug()))

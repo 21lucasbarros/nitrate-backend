@@ -84,9 +84,11 @@ class AchievementMinimosTest {
 
     @Test
     void eraDeUmFilmeSoNaoViraReliquia() {
-        // Batman: The Batman é o único lançado de Pattinson; Keaton tem dois
+        // os atores do Batman numa franquia sem sagas (a do catálogo tem, e não vale eras: ver Hierarquia):
+        // The Batman é o único lançado de Pattinson; Keaton tem dois
         List<TmdbCollectionDetailDTO.Part> filmes = List.of(filme(268), filme(364), filme(414906), filme(272), filme(155));
         FranchiseService.Saga saga = saga(9_000_000_005L, filmes, true);
+        when(franchiseService.erasValem(saga)).thenReturn(true);
         Eras.Ator keaton = new Eras.Ator(2232L, "Michael Keaton", null, "Batman / Bruce Wayne");
         Eras.Ator pattinson = new Eras.Ator(11288L, "Robert Pattinson", null, "Bruce Wayne / The Batman");
         when(franchiseService.eras(saga)).thenReturn(List.of(
