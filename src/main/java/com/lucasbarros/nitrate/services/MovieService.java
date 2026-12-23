@@ -131,6 +131,17 @@ public class MovieService {
         return new MovieDTO(filme);
     }
 
+    /**
+     * O filme local do tmdbId, só se ele já estiver no banco: não chama o TMDB nem grava nada.
+     * É o que a renderização no servidor usa, para uma visita (de um robô, inclusive) nunca importar.
+     */
+    @Transactional(readOnly = true)
+    public MovieDTO consultarPorTmdbId(Long tmdbId) {
+        Movie filme = movieRepository.findByTmdbId(tmdbId)
+                .orElseThrow(() -> new ResourceNotFoundException("Filme não está no catálogo. Id do TMDB: " + tmdbId));
+        return new MovieDTO(filme);
+    }
+
     // busca direto no TMDB; os filmes que já estão no banco vêm com o id local preenchido.
     // sem @Transactional para não segurar uma conexão do banco enquanto espera o TMDB
     public List<MovieSearchResultDTO> pesquisar(String termo) {

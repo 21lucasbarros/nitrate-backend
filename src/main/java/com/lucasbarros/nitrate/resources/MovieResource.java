@@ -115,6 +115,13 @@ public class MovieResource {
         return movieService.buscarPorId(id);
     }
 
+    // o filme do TMDB só se já estiver no catálogo (404 se não): nunca importa. Fora de /movies/tmdb/
+    // para não entrar na cota de importação do RateLimitFilter, que o servidor do Next divide entre todos
+    @GetMapping(value = "/lookup/tmdb/{tmdbId}")
+    public MovieDTO consultarPorTmdbId(@PathVariable Long tmdbId) {
+        return movieService.consultarPorTmdbId(tmdbId);
+    }
+
     /** cenas de qualquer filme do TMDB (importado ou não), para escolher o fundo do perfil */
     @GetMapping(value = "/tmdb/{tmdbId}/backdrops")
     public MovieBackdropsDTO cenas(@PathVariable Long tmdbId) {

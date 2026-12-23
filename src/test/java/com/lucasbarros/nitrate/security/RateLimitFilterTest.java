@@ -36,6 +36,13 @@ class RateLimitFilterTest {
     }
 
     @Test
+    void consultaPorTmdbIdNaoEntraNaCotaDeImportacao() {
+        // a renderização no servidor do Next consulta por aqui com um IP só para todo mundo
+        assertTrue(RateLimitFilter.regrasPara("GET", "/movies/lookup/tmdb/157336").isEmpty());
+        assertTrue(RateLimitFilter.regrasPara("GET", "/series/lookup/tmdb/1396").isEmpty());
+    }
+
+    @Test
     void headSegueAsMesmasRegrasDoGet() {
         assertEquals(List.of(RateLimitFilter.TMDB_BUSCA), RateLimitFilter.regrasPara("HEAD", "/search"));
         assertTrue(RateLimitFilter.regrasPara("POST", "/search").isEmpty());

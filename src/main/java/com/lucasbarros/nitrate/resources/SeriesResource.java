@@ -92,6 +92,12 @@ public class SeriesResource {
         return seriesService.buscarPorId(seriesService.obterOuImportarId(tmdbId));
     }
 
+    // a série do TMDB só se já estiver no catálogo (404 se não), como /movies/lookup/tmdb/{tmdbId}
+    @GetMapping("/lookup/tmdb/{tmdbId}")
+    public SeriesDTO consultarPorTmdbId(@PathVariable Long tmdbId) {
+        return seriesService.consultarPorTmdbId(tmdbId);
+    }
+
     @GetMapping("/slug/{slug}")
     public SeriesDTO buscarPorSlug(@PathVariable String slug) {
         return seriesService.buscarPorSlug(slug);

@@ -180,6 +180,14 @@ public class SeriesService {
         return new SeriesDTO(buscar(id));
     }
 
+    /** a série local do tmdbId, só se já estiver no banco: sem TMDB e sem gravar (como nos filmes) */
+    @Transactional(readOnly = true)
+    public SeriesDTO consultarPorTmdbId(Long tmdbId) {
+        return seriesRepository.findByTmdbId(tmdbId)
+                .map(SeriesDTO::new)
+                .orElseThrow(() -> new ResourceNotFoundException("Série não está no catálogo. Id do TMDB: " + tmdbId));
+    }
+
     @Transactional(readOnly = true)
     public SeriesDTO buscarPorSlug(String slug) {
         return seriesRepository.findBySlug(slug)
