@@ -36,11 +36,14 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
             "order by user_id, watched_on desc nulls last, created_at desc) r group by r.rating", nativeQuery = true)
     List<Object[]> contarNotasDoFilme(@Param("movieId") Long movieId);
     List<Review> findAllByOrderByCreatedAtDesc(Pageable pageable);
-    // feed: o que as pessoas que `user` segue registraram por último
-    @Query("select r from Review r where r.user in " +
-            "(select f.followed from Follow f where f.follower = :user) " +
-            "order by r.createdAt desc, r.id desc")
-    List<Review> findFeed(@Param("user") User user, Pageable pageable);
+    // feed: o que as pessoas que `user` segue registraram por último, até `porPessoa` registros de cada
+    // (sem o teto, uma maratona de uma pessoa ocupava o feed inteiro e escondia os outros)
+    @Query(value = "select * from tb_review where id in (select id from (" +
+            "select id, row_number() over (partition by user_id order by created_at desc, id desc) as posicao from tb_review " +
+            "where user_id in (select f.followed_id from tb_follow f where f.follower_id = :userId)) t " +
+            "where t.posicao <= :porPessoa) " +
+            "order by created_at desc, id desc limit :limite", nativeQuery = true)
+    List<Review> findFeed(@Param("userId") Long userId, @Param("porPessoa") int porPessoa, @Param("limite") int limite);
     // feed de atividade ("Amigos"): registros meus e de quem eu sigo, antes de `antes`
     @Query("select r from Review r where (r.user = :me or r.user in " +
             "(select f.followed from Follow f where f.follower = :me)) " +

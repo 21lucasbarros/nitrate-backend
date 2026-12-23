@@ -30,8 +30,9 @@ public class UserSeriesResource {
     // o que as pessoas que eu sigo registraram de séries por último (a home junta com o feed de filmes)
     @GetMapping("/me/series-feed")
     public List<SeriesReviewDTO> feed(@AuthenticationPrincipal CustomUserDetails principal,
-                                      @RequestParam(defaultValue = "12") int limit) {
-        return seriesDiaryService.feed(principal.getUser(), limit);
+                                      @RequestParam(defaultValue = "12") int limit,
+                                      @RequestParam(required = false) Integer perPerson) {
+        return seriesDiaryService.feed(principal.getUser(), limit, perPerson);
     }
 
     @GetMapping("/{username}/series")

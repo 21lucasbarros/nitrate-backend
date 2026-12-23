@@ -147,11 +147,11 @@ public class SeriesDiaryService {
                 .toList();
     }
 
-    /** o que as pessoas que eu sigo registraram de séries por último */
+    /** o que as pessoas que eu sigo registraram de séries por último; `porPessoa` como no feed de filmes */
     @Transactional(readOnly = true)
-    public List<SeriesReviewDTO> feed(User eu, int limite) {
+    public List<SeriesReviewDTO> feed(User eu, int limite, Integer porPessoa) {
         int tamanho = Math.min(Math.max(1, limite), FEED_MAX);
-        return seriesReviewRepository.findFeed(eu, PageRequest.of(0, tamanho)).stream()
+        return seriesReviewRepository.findFeed(eu.getId(), SocialService.tetoPorPessoa(porPessoa, tamanho), tamanho).stream()
                 .map(SeriesReviewDTO::new)
                 .toList();
     }

@@ -43,11 +43,13 @@ public interface SeriesReviewRepository extends JpaRepository<SeriesReview, Long
     // quantas séries diferentes a pessoa registrou (a aba Séries do perfil)
     @Query("select count(distinct r.series) from SeriesReview r where r.user = :user")
     long countSeriesDistintas(@Param("user") User user);
-    // feed: o que as pessoas que `user` segue registraram por último, como o dos filmes
-    @Query("select r from SeriesReview r where r.user in " +
-            "(select f.followed from Follow f where f.follower = :user) " +
-            "order by r.createdAt desc, r.id desc")
-    List<SeriesReview> findFeed(@Param("user") User user, Pageable pageable);
+    // feed: o que as pessoas que `user` segue registraram por último, como o dos filmes (até `porPessoa` de cada)
+    @Query(value = "select * from tb_series_review where id in (select id from (" +
+            "select id, row_number() over (partition by user_id order by created_at desc, id desc) as posicao from tb_series_review " +
+            "where user_id in (select f.followed_id from tb_follow f where f.follower_id = :userId)) t " +
+            "where t.posicao <= :porPessoa) " +
+            "order by created_at desc, id desc limit :limite", nativeQuery = true)
+    List<SeriesReview> findFeed(@Param("userId") Long userId, @Param("porPessoa") int porPessoa, @Param("limite") int limite);
 
     // Radar de Estreias: quem já registrou a série (ou uma temporada dela) e vai querer saber da próxima
     // nota média da série inteira (sem as de temporada e episódio), como a dos filmes na página da pessoa.

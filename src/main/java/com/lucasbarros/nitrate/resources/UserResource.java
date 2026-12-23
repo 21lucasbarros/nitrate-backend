@@ -318,8 +318,9 @@ public class UserResource {
 
     @GetMapping("/me/feed")
     public List<ReviewDTO> feed(@AuthenticationPrincipal CustomUserDetails principal,
-                                @RequestParam(defaultValue = "12") int limit) {
-        return socialService.feed(principal.getUser(), limit);
+                                @RequestParam(defaultValue = "12") int limit,
+                                @RequestParam(required = false) Integer perPerson) {
+        return socialService.feed(principal.getUser(), limit, perPerson);
     }
 
     @PutMapping("/me/favorites")

@@ -104,13 +104,22 @@ public class SocialService {
         return dtos;
     }
 
-    /** o que as pessoas que eu sigo registraram por último */
+    /**
+     * O que as pessoas que eu sigo registraram por último. `porPessoa` limita os registros de cada
+     * uma (quem segue muita gente vê o último de cada, sem uma maratona esconder os outros); sem ele,
+     * tudo, mesmo que de uma pessoa só.
+     */
     @Transactional(readOnly = true)
-    public List<ReviewDTO> feed(User eu, int limite) {
+    public List<ReviewDTO> feed(User eu, int limite, Integer porPessoa) {
         int tamanho = Math.min(Math.max(1, limite), FEED_MAX);
         List<ReviewDTO> dtos = new ArrayList<>();
-        reviewRepository.findFeed(eu, PageRequest.of(0, tamanho)).forEach(r -> dtos.add(new ReviewDTO(r)));
+        reviewRepository.findFeed(eu.getId(), tetoPorPessoa(porPessoa, tamanho), tamanho).forEach(r -> dtos.add(new ReviewDTO(r)));
         return dtos;
+    }
+
+    /** o teto de registros por pessoa no feed; sem ele, o tamanho do feed (ninguém é cortado) */
+    static int tetoPorPessoa(Integer porPessoa, int tamanho) {
+        return porPessoa == null ? tamanho : Math.min(Math.max(1, porPessoa), tamanho);
     }
 
     @Transactional(readOnly = true)
