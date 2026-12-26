@@ -43,10 +43,12 @@ public interface SeriesReviewRepository extends JpaRepository<SeriesReview, Long
     // quantas séries diferentes a pessoa registrou (a aba Séries do perfil)
     @Query("select count(distinct r.series) from SeriesReview r where r.user = :user")
     long countSeriesDistintas(@Param("user") User user);
-    // feed: o que as pessoas que `user` segue registraram por último, como o dos filmes (até `porPessoa` de cada)
+    // feed: o que as pessoas que `user` segue registraram por último, como o dos filmes (até `porPessoa` de cada,
+    // sem as sessões antigas registradas depois)
     @Query(value = "select * from tb_series_review where id in (select id from (" +
             "select id, row_number() over (partition by user_id order by created_at desc, id desc) as posicao from tb_series_review " +
-            "where user_id in (select f.followed_id from tb_follow f where f.follower_id = :userId)) t " +
+            "where user_id in (select f.followed_id from tb_follow f where f.follower_id = :userId) " +
+            "and (watched_on is null or watched_on >= cast(created_at as date) - 3)) t " +
             "where t.posicao <= :porPessoa) " +
             "order by created_at desc, id desc limit :limite", nativeQuery = true)
     List<SeriesReview> findFeed(@Param("userId") Long userId, @Param("porPessoa") int porPessoa, @Param("limite") int limite);

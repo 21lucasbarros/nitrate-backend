@@ -37,10 +37,12 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     List<Object[]> contarNotasDoFilme(@Param("movieId") Long movieId);
     List<Review> findAllByOrderByCreatedAtDesc(Pageable pageable);
     // feed: o que as pessoas que `user` segue registraram por último, até `porPessoa` registros de cada
-    // (sem o teto, uma maratona de uma pessoa ocupava o feed inteiro e escondia os outros)
+    // (sem o teto, uma maratona de uma pessoa ocupava o feed inteiro e escondia os outros).
+    // Registro de sessão antiga (assistido mais de 3 dias antes de registrar) não entra: é diário em dia, não "assistiu agora"
     @Query(value = "select * from tb_review where id in (select id from (" +
             "select id, row_number() over (partition by user_id order by created_at desc, id desc) as posicao from tb_review " +
-            "where user_id in (select f.followed_id from tb_follow f where f.follower_id = :userId)) t " +
+            "where user_id in (select f.followed_id from tb_follow f where f.follower_id = :userId) " +
+            "and (watched_on is null or watched_on >= cast(created_at as date) - 3)) t " +
             "where t.posicao <= :porPessoa) " +
             "order by created_at desc, id desc limit :limite", nativeQuery = true)
     List<Review> findFeed(@Param("userId") Long userId, @Param("porPessoa") int porPessoa, @Param("limite") int limite);
