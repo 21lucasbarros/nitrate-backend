@@ -21,8 +21,11 @@ COPY --from=build /app/target/nitrate-*.jar app.jar
 USER nitrate
 
 ENV SPRING_PROFILES_ACTIVE=prod
-# Tudo no JAVA_TOOL_OPTIONS, que a JVM lê sozinha, porque o Coolify define o próprio JAVA_OPTS.
-# - heap de até 55% da memória do container (recomendador híbrido não mantém o grafo inteiro em RAM;
+# Tudo no JAVA_TOOL_OPTIONS, que a JVM lê sozinha. O tamanho do heap fica só aqui: não ponha -Xmx no
+# JAVA_OPTS do Coolify, porque a linha de comando ganha do percentual (um -Xmx1g lá deixava 1 GB de
+# heap no container de 1,5 GB).
+# - heap de até 50% da memória do container: 768 MiB no limite de 1536m, com a outra metade para a
+#   memória nativa, o Metaspace e as threads (recomendador híbrido não mantém o grafo inteiro em RAM;
 #   em 1 GB, 75% causava OOM-Kill do Linux cgroup ao somar heap + memória nativa/Metaspace/G1)
 # - as virtual threads rodam sobre uma thread do sistema por CPU, e o servidor tem 1 vCPU: uma só
 #   thread presa (synchronized esperando algo) parava a API inteira. Com 4, sobra folga
@@ -31,7 +34,7 @@ ENV SPRING_PROFILES_ACTIVE=prod
 #   arquivo; um novo deploy apaga). Com o arquivo lá, os próximos OOMs não gravam outro
 # - `kill -3 1` no terminal do container imprime nos logs o que ocupa o heap, por classe (a imagem
 #   só tem a JRE, sem o jcmd)
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=55 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp -XX:+PrintClassHistogram -Djdk.virtualThreadScheduler.parallelism=4"
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=50 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp -XX:+PrintClassHistogram -Djdk.virtualThreadScheduler.parallelism=4"
 
 EXPOSE 8080
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
