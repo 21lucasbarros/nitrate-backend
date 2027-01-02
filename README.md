@@ -32,9 +32,9 @@ O arquivo `src/main/resources/application.yaml` usa estas variáveis:
 Exemplo:
 
 ```bash
-export DEV_DATABASE_URL="jdbc:postgresql://HOST-DA-BRANCH-dev.neon.tech/neondb?sslmode=require"
-export DB_USER="postgres"
-export DB_PASSWORD="minha-senha"
+export DEV_DATABASE_URL="jdbc:postgresql://localhost:5432/nitrate"
+export DB_USER="nitrate"
+export DB_PASSWORD="nitrate-dev"
 export TMDB_API_KEY="minha-chave-tmdb"
 export JWT_SECRET="uma-chave-secreta-com-pelo-menos-32-bytes"
 ```
@@ -45,13 +45,24 @@ O `application.yaml` fica fora do Git; o `application-exemple.yaml` é o modelo.
 
 Rodar a API local **nunca** usa o banco de produção: o `application.yaml` lê a URL de `DEV_DATABASE_URL` (um nome diferente do `DATABASE_URL` de produção, de propósito) e, sem ela, a API não sobe. Como em produção, o schema é das migrations: o Flyway aplica as migrations novas no banco de desenvolvimento e o Hibernate roda com `ddl-auto: validate`, sem mexer nas tabelas. Assim uma migration nova roda primeiro no desenvolvimento e só chega na produção pelo deploy, depois de revisada (uma migration que já rodou não pode mudar: o checksum dela é conferido).
 
-Na Neon, o banco de desenvolvimento é uma branch do de produção:
+O banco de desenvolvimento é um Postgres 18 no Docker, só no seu computador, com uma cópia do banco de produção restaurada de um backup:
 
-1. No painel da Neon, *Branches → New branch*, com o nome `dev`, *Auto-delete: Never*, a partir da `production` (o banco de produção) e com *Branch data and schema*. A branch nasce com uma cópia do schema e dos dados, e os papéis e senhas são os mesmos.
-2. Em *Connection details*, escolha a branch `dev` e copie o host. A URL fica `jdbc:postgresql://HOST/neondb?sslmode=require`.
-3. Coloque essa URL em `DEV_DATABASE_URL` (no IntelliJ: *Run → Edit Configurations → Environment variables*).
+```bash
+# Postgres igual ao da produção, aberto só para o próprio computador (127.0.0.1)
+docker run -d --name nitrate-dev-db --restart unless-stopped \
+  -e POSTGRES_USER=nitrate -e POSTGRES_PASSWORD=nitrate-dev -e POSTGRES_DB=nitrate \
+  -p 127.0.0.1:5432:5432 -v nitrate-dev-data:/var/lib/postgresql postgres:18.7-alpine
 
-A cópia tem os dados reais das contas (e-mails e hashes de senha): trate a branch como a produção e não compartilhe a URL. Para trazer os dados atuais da produção de novo, use *Reset from parent* na branch `dev` (apaga o que foi feito nela).
+# o backup diário mais recente do Coolify (ou um artifact do workflow Backup, decifrado com o age)
+scp root@IP_DA_VPS:"$(ssh root@IP_DA_VPS 'ls -t /data/coolify/backups/databases/*/nitrate-db-*/*.dmp | head -1')" /tmp/nitrate.dump
+docker cp /tmp/nitrate.dump nitrate-dev-db:/tmp/nitrate.dump
+docker exec nitrate-dev-db pg_restore -U nitrate -d nitrate --no-owner --no-acl /tmp/nitrate.dump
+rm /tmp/nitrate.dump && docker exec nitrate-dev-db rm /tmp/nitrate.dump
+```
+
+Depois, `DEV_DATABASE_URL=jdbc:postgresql://localhost:5432/nitrate`, `DB_USER=nitrate` e `DB_PASSWORD=nitrate-dev` (no IntelliJ: *Run → Edit Configurations → Environment variables*). O banco de produção não tem porta pública, então a API local não tem como alcançá-lo.
+
+A cópia tem os dados reais das contas (e-mails e hashes de senha): não compartilhe o dump nem exponha a porta. Para trazer os dados atuais da produção de novo, apague o container e o volume (`docker rm -f nitrate-dev-db && docker volume rm nitrate-dev-data`) e repita os passos com um backup mais novo.
 
 ## Executando
 
@@ -373,33 +384,22 @@ O schema é versionado com Flyway, em `src/main/resources/db/migration`. Em prod
 
 Recomendado no Postgres: um papel dono das tabelas, usado só para as migrations, e um papel da aplicação com apenas `SELECT/INSERT/UPDATE/DELETE`. Também vale conferir, uma vez, se existem contas com o mesmo e-mail em maiúsculas e minúsculas (ver o comentário em `V3__confirmacao_de_email.sql`): a migração não falha nesse caso, mas só cria o índice único `ux_user_email_lower` quando não há duplicatas.
 
-A busca global (`GET /search`, ver `SearchService`) usa as extensões `unaccent` e `pg_trgm`, criadas pelo `V7__busca_global.sql` no schema `public`: o papel que roda as migrations precisa poder criar extensões (na Neon, o dono do banco pode). O `V7` também cria a função `busca_normalizar` e os índices de trigramas dos nomes de filmes, séries, franquias e gêneros.
+A busca global (`GET /search`, ver `SearchService`) usa as extensões `unaccent` e `pg_trgm`, criadas pelo `V7__busca_global.sql` no schema `public`: o papel que roda as migrations precisa poder criar extensões (o dono do banco pode; as duas vêm na imagem oficial do Postgres). O `V7` também cria a função `busca_normalizar` e os índices de trigramas dos nomes de filmes, séries, franquias e gêneros.
 
 ### Backup
 
-O workflow `Backup` (`.github/workflows/backup.yml`) roda todo dia às 3h (Brasília): faz o `pg_dump`, criptografa com [age](https://github.com/FiloSottile/age) e guarda como artifact por 30 dias. O repositório é público, então o dump nunca sai do runner sem criptografia; a chave privada fica só com o dono, fora do GitHub.
+O banco roda na mesma VPS da API (Postgres no Coolify, sem porta pública). Há duas cópias diárias:
 
-O dump usa um papel só de leitura, criado por SQL (pelo painel da Neon o papel entra no `neon_superuser`, que pode muito mais):
+- **Coolify** (*nitrate-db → Backups*): `pg_dump` às 06:00 UTC, guarda os 7 últimos na própria VPS.
+- **Workflow `Backup`** (`.github/workflows/backup.yml`): às 06:00 UTC (o GitHub pode atrasar), traz o dump por SSH, criptografa com [age](https://github.com/FiloSottile/age) e guarda como artifact por 30 dias, fora da VPS. O repositório é público, então o dump nunca sai do runner sem criptografia; a chave privada fica só com o dono, fora do GitHub e da VPS.
 
-```sql
--- senha: openssl rand -base64 30
-create role nitrate_backup with login password 'SENHA';
-grant connect on database neondb to nitrate_backup;
-grant usage on schema public to nitrate_backup;
-grant select on all tables in schema public to nitrate_backup;
-grant select on all sequences in schema public to nitrate_backup;
--- tabelas que as migrations criarem depois (o dono delas é o usuário da aplicação)
-alter default privileges for role neondb_owner in schema public grant select on tables to nitrate_backup;
-alter default privileges for role neondb_owner in schema public grant select on sequences to nitrate_backup;
-```
+A chave SSH do workflow só roda o `pg_dump`: no `/root/.ssh/authorized_keys` da VPS ela tem um comando forçado e não abre terminal nem túnel (ver o cabeçalho do `backup.yml`). No GitHub, em *Settings → Environments → backup*: os secrets `BACKUP_SSH_KEY` e `BACKUP_SSH_KNOWN_HOSTS` e as variáveis `BACKUP_SSH_TARGET` e `BACKUP_AGE_RECIPIENT` (a chave pública, `age1...`).
 
-No GitHub, em *Settings → Environments → backup*: o secret `BACKUP_DATABASE_URL` (`postgresql://nitrate_backup:SENHA@HOST.neon.tech/neondb?sslmode=require`, com o host sem `-pooler`) e a variável `BACKUP_AGE_RECIPIENT` (a chave pública, `age1...`).
-
-Para restaurar: baixe o artifact da execução, `age -d -i chave.txt nitrate-*.dump.age > nitrate.dump` e `pg_restore --no-owner --no-acl -d "URL_DO_BANCO" nitrate.dump`.
+Para restaurar: baixe o artifact da execução, `age -d -i chave.txt nitrate-*.dump.age > nitrate.dump` e `pg_restore --no-owner --no-acl -d "URL_DO_BANCO" nitrate.dump` (de preferência num banco novo, conferindo as contagens antes de apontar a API para ele).
 
 ### Tarefas agendadas
 
-Os jobs diários são endpoints do `/admin/**` e precisam ser chamados de fora, com o `CRON_SECRET` (em *Scheduled Tasks* no Coolify ou no `crontab` da VPS):
+Os jobs diários são endpoints do `/admin/**`, chamados com o `CRON_SECRET` pelas *Scheduled Tasks* do aplicativo da API no Coolify (timeout de 300 s; o Coolify não deixa a mesma tarefa rodar duas vezes ao mesmo tempo):
 
 | Horário (UTC) | Endpoint                 |
 | ------------- | ------------------------ |
@@ -407,8 +407,10 @@ Os jobs diários são endpoints do `/admin/**` e precisam ser chamados de fora, 
 | 07:00         | `/admin/release-dates`   |
 | 12:00         | `/admin/release-radar`   |
 
+O comando de cada tarefa roda dentro do container da API e lê o segredo da variável que já está lá (ele nunca fica escrito no comando); a imagem só tem o `wget`:
+
 ```bash
-curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://api.nitrate.com.br/admin/expand-graph
+wget -q -O - --tries=1 --timeout=180 --header="Authorization: Bearer $CRON_SECRET" http://localhost:8080/admin/expand-graph
 ```
 
 Como a API roda como um processo contínuo, o grafo fica em memória e é remontado a cada 10 minutos, e a expansão disparada ao curtir um filme roda em segundo plano até o fim. O job diário de `/admin/expand-graph` só termina o que tiver ficado pendente (por exemplo, depois de um redeploy).

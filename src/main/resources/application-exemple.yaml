@@ -4,10 +4,10 @@ spring:
   application:
     name: nitrate
 
-  # o banco de DESENVOLVIMENTO (uma branch da Neon, ver o README), nunca o de produção: sem a
+  # o banco de DESENVOLVIMENTO (o Postgres local do README), nunca o de produção: sem a
   # variável a API não sobe, então rodar local não tem como cair no banco de produção por engano
   datasource:
-    url: ${DEV_DATABASE_URL}      # ex.: jdbc:postgresql://HOST-DA-BRANCH-dev.neon.tech/neondb?sslmode=require
+    url: ${DEV_DATABASE_URL}      # ex.: jdbc:postgresql://localhost:5432/nitrate
     username: ${DB_USER}
     password: ${DB_PASSWORD}
 
